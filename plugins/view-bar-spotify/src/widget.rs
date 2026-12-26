@@ -171,7 +171,7 @@ impl Widget {
             if wait > 0 && app.m.last_play.is_none_or(|p| p.elapsed().as_secs() > wait) { return self.disappear(app) }
         }
         // barra sem novidade: uma leitura por segundo; algo mudou: confere logo no passo seguinte
-        if std::mem::take(&mut self.steady) {} else if self.allowed() && !app.hidden { self.scan(app, false) }
+        if std::mem::take(&mut self.steady) {} else if self.allowed(app) && !app.hidden { self.scan(app, false) }
         self.fit_width(app);
         self.place(app);
     }
@@ -200,8 +200,8 @@ impl Widget {
         self.room = (anchor(r.0) - r.1) as f64 / s - 20.0;
     }
 
-    fn allowed(&self) -> bool {
-        match settings::place() {
+    fn allowed(&self, app: &App) -> bool {
+        !app.theme.islands && match settings::place() {
             settings::Where::Primary => self.index == 0,
             settings::Where::Others => self.index > 0 || bars::others().is_empty(), // sem outra barra, fica na principal
             settings::Where::All => true,
@@ -209,7 +209,7 @@ impl Widget {
     }
 
     pub fn place(&mut self, app: &mut App) {
-        let bar = if self.shown && self.allowed() && !app.hidden { bars::get(self.index) } else { None };
+        let bar = if self.shown && self.allowed(app) && !app.hidden { bars::get(self.index) } else { None };
         let show = if self.shown { bar.is_some_and(|b| b.usable) } else { self.visible && self.root.now() > 0.01 };
         if !show {
             app.close_card(self.index);
