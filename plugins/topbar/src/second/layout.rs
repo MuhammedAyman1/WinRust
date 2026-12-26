@@ -281,7 +281,7 @@ pub(super) unsafe fn hit(w: HWND, pos: i32) -> i32 {
     let axis = if vert() { r.bottom } else { r.right };
     let (side, _) = right(w);
     if let Some(h) = side.hit(axis, pos) {
-        return h;
+        return if h == NONE && side.widgets_w > 0 { crate::widgets::clean::hit(side.widgets_x(axis), pos) } else { h };
     }
     let list = shown(w);
     classify(&side, axis, pos, &slots(axis, &list, side.width()), &list)

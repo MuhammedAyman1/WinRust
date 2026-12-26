@@ -9,6 +9,7 @@
 use super::*;
 use std::sync::Mutex;
 
+pub(crate) mod clean;
 mod draw;
 pub(crate) mod isle;
 mod loads;
@@ -147,6 +148,11 @@ fn record(samples: &mut [u8; HISTORY], percent: u8) -> bool {
 
 pub(crate) fn meter_width() -> i32 {
     if crate::opt(Opt::CpuWidget) == 2 && !vert() && !second::hides().widgets { isle::meter() } else { 0 }
+}
+
+/// The tip of one of the two readings that are no plain text: the processor's bars and the memory, which can be clicked.
+pub(crate) fn meter_tip(h: i32) -> String {
+    if h == RAM_METER { clean::tip() } else { cpu_tip() }
 }
 
 pub(crate) fn cpu_tip() -> String {
@@ -325,12 +331,13 @@ pub(crate) unsafe fn paint_for(dc: HDC, x0: i32, top: i32, bot: i32, glass: bool
     let [_, f_small, _, _] = bar_fonts();
     let ws = slots(dc, f_small, &t); // the widths `width()` gave the layout: a pill keeps its size when it is repainted
     let mut x = x0 + meter + sc(gap());
-    let (pt, pb) = (top + sc(4), bot - sc(4));
+    let (pt, pb, ram) = (top + sc(4), bot - sc(4), clean::index(&t));
     for (i, s) in t.iter().enumerate() {
         let w = ws.get(i).copied().unwrap_or(0);
         let r = RECT { left: x, top: pt, right: x + w, bottom: pb };
         let pill = isle::under();
         if glass { crate::mac::wash(dc, r, 0.1, sc(8)); } else if alpha == 255 { fill(dc, r, pill, sc(8)); }
+        if ram == Some(i) { clean::glow(dc, r, pill, glass); }
         SelectObject(dc, f_small);
         if let Some(d) = isle::drawn(s) {
             d.paint(dc, f_small, RECT { left: x + sc(pad()), top: pt, right: x + w - sc(pad()), bottom: pb }, pill);

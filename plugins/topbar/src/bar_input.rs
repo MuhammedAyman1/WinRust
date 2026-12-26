@@ -155,7 +155,7 @@ pub(super) unsafe fn on_input(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) {
             if h != NONE {
                 press(h);
             }
-            if h == NONE && msg == WM_RBUTTONDOWN {
+            if matches!(h, NONE | RAM_METER) && msg == WM_RBUTTONDOWN {
                 fly::context_menu(bar_click_axis(vert(), if vert() { crate::barmon::top() } else { bar_x_w().0 }, x, y)); // right click on an empty spot
             } else if h >= 1 && msg == WM_RBUTTONDOWN {
                 clear_toggle();

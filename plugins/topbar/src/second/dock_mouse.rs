@@ -52,7 +52,7 @@ pub(super) unsafe fn right_click(hwnd: HWND, x: i32) {
         press(hwnd, h);
     }
     match h {
-        NONE => fly::context_menu(cx),
+        NONE | crate::RAM_METER => fly::context_menu(cx),
         0 => start_menu(cx),
         i if i > 0 => return app_menu_on(hwnd, i, Some((cx, hwnd, at_top()))),
         CLOCK | BELL => clock_menu(cx),

@@ -40,8 +40,23 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             assert!(!hwnd.is_null());
             crate::paint::paint(hwnd);
             let (px, l) = (crate::paint::last_frame(w, h), layout(w));
-            DestroyWindow(hwnd);
             let alpha = |x: i32, y: i32| px[(y * w + x) as usize] >> 24;
+            // the memory widget is a button, all of it and nothing beside it, and lights up inside its island only
+            let island = spans(&l)[0];
+            let at = |x| crate::buttons::hit(hwnd, x, h / 2);
+            assert_eq!([at(island.0), at(island.1 - 1), at(island.1), at(island.0 - 1)], [RAM_METER, RAM_METER, NONE, NONE], "{style:?}");
+            assert_eq!(tip_cx(&l, RAM_METER) - bar_x_w().0, (island.0 + island.1) / 2);
+            HOT.set(RAM_METER);
+            for _ in 0..8 {
+                crate::paint::paint(hwnd);
+                std::thread::sleep(std::time::Duration::from_millis(40)); // its light fades in
+            }
+            let lit = crate::paint::last_frame(w, h);
+            HOT.set(NONE);
+            let changed: Vec<(i32, i32)> = (0..w * h).filter(|&i| px[i as usize] != lit[i as usize]).map(|i| (i % w, i / w)).collect();
+            assert!(changed.len() > ((island.1 - island.0) * h / 4) as usize, "{style:?}: {} px lit", changed.len());
+            assert!(changed.iter().all(|&(x, y)| x >= island.0 && x < island.1 && alpha(x, y) >= body(style.light())), "{style:?}: past the island's round ends");
+            DestroyWindow(hwnd);
             let row = spans(&l);
             assert_eq!(row.len(), 4, "{style:?}: the memory widget, the status, the buttons, the tools: {row:?}");
             assert_eq!((row[0].0, row[3].1), (sc(MARGIN), w - sc(MARGIN)), "{style:?}: they fill the bar");

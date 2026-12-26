@@ -214,7 +214,7 @@ pub(crate) fn power_at(l: &Layout, x: i32) -> i32 {
 }
 
 pub(crate) fn meter_at(l: &Layout, x: i32) -> i32 {
-    if x < l.wid.0 + widgets::meter_width() { CPU_METER } else { NONE }
+    if x < l.wid.0 + widgets::meter_width() { CPU_METER } else { widgets::clean::hit(l.wid.0, x) }
 }
 
 pub(crate) fn tray_at(l: &Layout, x: i32) -> i32 {
