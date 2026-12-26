@@ -33,13 +33,15 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `fly/mod.rs` | Own flyouts instead of the stock Windows ones: Start, Wi-Fi, volume, battery, calendar (`state.rs`, `sync.rs`, `layout.rs`, `pos.rs`, `panel.rs`, `open.rs`, `actions.rs`, `actions_panel.rs`, `wheel.rs`, `wnd.rs`, `wnd_mouse.rs`, `wnd_key.rs`). |
 | `fly/appicons.rs` | loading icons of the Start list in the background. |
 | `fly/cal_keys.rs` | the arrows, PageUp, PageDown and Home in the calendar. |
-| `fly/calendar.rs` | the month grid and reminders. |
+| `fly/calendar.rs` | the month grid and reminders (`calendar/names.rs`: the months and weekdays). |
+| `fly/day/` | the day panel of the Smooth styles, in the calendar's place: greeting, what plays, timer, clipboard / to do / notifications, week or month, reminders. `plan.rs` is its layout (pure sums: it gets shorter with the screen), `words.rs` its greeting and dates; drawn by `fly/draw/soft/`. |
 | `fly/rem_rows.rs` | which reminders of the picked day are in view, and the wheel over them. |
-| `fly/draw.rs` | drawing the flyouts. |
+| `fly/draw.rs` | drawing the flyouts. `fly/draw/soft/` draws those of the Smooth styles (`quick.rs`, `day.rs`, `lists.rs`, `cover.rs`, `start.rs`); the other pages only get the frosted ground there (`liquid/frost.rs`). |
 | `fly/hover.rs` | which rows of Start a moving pointer repaints. |
 | `fly/menus.rs` | context menus and the output device list. |
 | `fly/menu_keys.rs` | the arrows, Home, End and Enter in a menu. |
 | `fly/radio/` | Wi-Fi networks, the radio and brightness. |
+| `fly/soft.rs` | where the tiles, sliders and buttons of the Smooth styles' quick settings and Start are. |
 | `fly/start/` | Start: the app list, groups, search scoring and pins (`mod.rs`, `catalog.rs`, `favorites.rs`, `filter.rs`, `layout.rs`, `loader.rs`, `pins_io.rs`, `start_tests.rs`). |
 | `fly/start_pins_ui/` | Start pinned-page layout, drag-and-drop, open group overlay, and inline group rename (`mod.rs`, `drag.rs`, `drag_drop.rs`, `group.rs`, `layout.rs`, `nav.rs`, `rename.rs`). |
 | `fly/tiles.rs` | the quick settings tiles, sliders and the media card. |
@@ -48,9 +50,10 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `gesture.rs` | three-finger touchpad swipes: which gesture a stream of contacts (in mm) is, per direction the bar takes (pure, tested). |
 | `geometry.rs` | where the bar and its parts go: sides, floating mode, DPI scaling and widths. |
 | `grouping.rs` | Which taskbar buttons windows share. One button per app, but a generic host process (Store apps in Application |
-| `hist/` | Win+V without Explorer (#171): the bar listens to the clipboard and keeps the last texts and images copied (`mod.rs`, `clipboard.rs`, `draw.rs`, `layout.rs`, `pack.rs` (images packed without loss, their previews), `panel.rs`, `store.rs`, `wnd.rs`, `hist_tests.rs`). |
+| `hist/` | Win+V without Explorer (#171): the bar listens to the clipboard and keeps the last texts and images copied (`mod.rs`, `clipboard.rs`, `draw.rs`, `layout.rs`, `pack.rs` (images packed without loss, their previews), `panel.rs`, `rows.rs` (the list in the day panel), `store.rs`, `wnd.rs`, `hist_tests.rs`). |
 | `icon_contrast.rs` | readable variants of tray and app icons |
 | `island/` | the Dynamic Island (`mod.rs`, `draw.rs`, `feed.rs`, `gfx.rs`, `layout.rs`, `tick.rs`, `wnd.rs`): a pill (or a notch hanging from the top edge) in the middle of the top of the primary screen |
+| `isles/` | the Smooth styles' bar: a row of separate rounded islands: widgets, status and clock, Start and the apps, the tray and the tools. Where they are (`mod.rs`, pure sums) and their pixels with an alpha of their own (`glass.rs`). The widgets' part is `widgets/isle.rs`. |
 | `lang.rs` | the keyboard layout button |
 | `launch.rs` | starting our other programs and media keys. |
 | `layout_state.rs` | layout structs, drag/slide state, shell hook helpers, and attention blink state. |
@@ -66,6 +69,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `mac/system.rs` | macOS dock welcome page, user avatar, DIB helper, and update-aware power actions. |
 | `notif.rs` | The notifications under the calendar (#126): Windows keeps them, UserNotificationListener reads and dismisses |
 | `options.rs` | the settings files and use counters. |
+| `start_opts.rs` | how Start lists its apps: recent ones, tiles or a list. |
 | `paint/` | drawing the bar (`mod.rs`, `bar.rs`, `icons.rs`, `logo.rs`, `surface.rs`, `vertical.rs`, `paint_tests.rs`). |
 | `pinmatch.rs` | Which pin a window belongs to: the rule that puts a window on a pinned button, kept apart from the Win32 code |
 | `pins.rs` | pinned apps: load, pin, unpin, drop a file on the bar. |
@@ -75,7 +79,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `preview_material.rs` | Per-pixel background for the two window preview popups. A normal DWM window, rather than a layered window, kee |
 | `progress.rs` | an app's progress on its button (ITaskbarList3), drawn over the icon's lower edge. |
 | `ptp.rs` | a precision touchpad's HID reports put together into frames of contacts in mm (pure, tested). |
-| `quick/` | the quick settings states and switches |
+| `quick/` | the quick settings states and switches, what plays (`media.rs`) and its cover (`cover.rs`) |
 | `quiet.rs` | "Do not disturb": the switch `common::quiet` as the bar sees it. Ask `quiet::on()` before showing anything the user did not ask for. |
 | `rec.rs` | screen recording: the session, its frame and the small window with the time, Pause and Stop. Recording tests need an unlocked desktop: `cargo test -p topbar --bin topbar recording_ -- --ignored --test-threads 1` |
 | `rec/gpu.rs` | the pictures through Desktop Duplication, all on the graphics card (a 4K screen is too slow through GDI, the fallback in `rec.rs`) |

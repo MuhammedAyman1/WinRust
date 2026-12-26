@@ -97,6 +97,7 @@ pub(super) unsafe fn draw_drag_ghost(dc: HDC, d: PinDrag, pin_items: &[crate::st
     let ghost = RECT { left: cur.x - gw / 2, top: cur.y - gh / 2, right: cur.x + gw / 2, bottom: cur.y + gh / 2 };
     winrust_common::dwrite::flush_text_frame();
     fill_alpha(dc, RECT { left: ghost.left - sc(2), top: ghost.top + sc(4), right: ghost.right + sc(2), bottom: ghost.bottom + sc(8) }, 0x5500_0000, sc(12));
+    cover(dc, ghost, sc(10));
     surface(dc, ghost, mix(card, pal().accent, 0.14), sc(10));
     draw_pin_tile(dc, ghost, &item, apps, card, f_small, f_txt, px);
 }
@@ -136,7 +137,12 @@ pub(super) unsafe fn draw_start_footer(dc: HDC, w: i32, h: i32, f_glyph: HFONT, 
     text(dc, &hint, r(24, h - 52, w - room, h - 12), ink, DT_LEFT);
 }
 
-fn power_hint(over: Option<Act>, confirm: i32, note: &str, user: impl FnOnce() -> String) -> String {
+/// What the empty search field says.
+pub(in crate::fly::draw) fn search_hint() -> &'static str {
+    t!("Введите для поиска", "Type to search apps", ja: "アプリを検索", pt: "Digite para pesquisar apps", zh: "输入以搜索应用", es: "Escribe para buscar aplicaciones", de: "Zum Suchen nach Apps tippen", fr: "Saisissez du texte pour rechercher des applications", tr: "Uygulama aramak için yazın", tw: "輸入以搜尋應用程式", uk: "Введіть для пошуку програм", ar: "اكتب للبحث في التطبيقات")
+}
+
+pub(in crate::fly::draw) fn power_hint(over: Option<Act>, confirm: i32, note: &str, user: impl FnOnce() -> String) -> String {
     if let Some(Act::Power(p)) = over {
         return power_face(p).1.to_string();
     }

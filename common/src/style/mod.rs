@@ -77,9 +77,11 @@ pub enum Style {
     Mac,      // Oxid: a Liquid Glass dock hugging its icons, glass menus, Inter type
     Sakura,     // blush pink, light, with soft glows
     Lagoon,     // deep turquoise, dark, with soft glows
+    Smooth,      // the bar is a row of floating islands: ink with violet
+    SmoothLight, // the same islands in pale lilac
 }
 
-pub const ALL: [Style; 13] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac, Style::Sakura, Style::Lagoon];
+pub const ALL: [Style; 15] = [Style::Normal, Style::Terminal, Style::Dock, Style::Tiling, Style::Road, Style::Ruby, Style::Win98, Style::Win7, Style::Win11Light, Style::Win11Dark, Style::Mac, Style::Sakura, Style::Lagoon, Style::Smooth, Style::SmoothLight];
 
 impl Style {
     pub fn name(self) -> &'static str {
@@ -92,6 +94,8 @@ impl Style {
             Style::Ruby => "ruby",
             Style::Sakura => "sakura",
             Style::Lagoon => "lagoon",
+            Style::Smooth => "smooth",
+            Style::SmoothLight => "smooth-light",
             Style::Win98 => "win98",
             Style::Win7 => "win7",
             Style::Win11Light => "win11-light",
@@ -115,6 +119,8 @@ impl Style {
             Style::Mac => "Oxid",
             Style::Sakura => crate::t!("Сакура", "Sakura", ar: "ساكورا", ja: "さくら", pt: "Sakura", zh: "樱花", es: "Sakura", tw: "櫻花", uk: "Сакура", fr: "Sakura", de: "Sakura", tr: "Sakura", ko: "벚꽃"),
             Style::Lagoon => crate::t!("Лагуна", "Lagoon", ar: "لاغون", ja: "ラグーン", pt: "Lagoa", zh: "泻湖", es: "Laguna", tw: "潟湖", uk: "Лагуна", fr: "Lagon", de: "Lagune", tr: "Lagün", ko: "라군"),
+            Style::Smooth => "Smooth",
+            Style::SmoothLight => crate::t!("Smooth (светлая)", "Smooth Light", ar: "Smooth فاتح", ja: "Smooth ライト", pt: "Smooth claro", zh: "Smooth 浅色", es: "Smooth claro", tw: "Smooth 淺色", uk: "Smooth (світла)", fr: "Smooth clair", de: "Smooth Hell", tr: "Smooth Açık", ko: "Smooth 라이트"),
         }
     }
     /// Unknown or empty text (no file yet, a hand edit) is the normal style.
@@ -137,6 +143,14 @@ impl Style {
     pub fn glass(self) -> bool {
         self == Style::Mac
     }
+    /// The bar is a row of separate rounded islands instead of one strip.
+    pub fn islands(self) -> bool {
+        matches!(self, Style::Smooth | Style::SmoothLight)
+    }
+    /// At the bottom edge the bar always floats, whatever the floating options say.
+    pub fn docks(self) -> bool {
+        matches!(self, Style::Dock | Style::Mac) || self.islands()
+    }
     pub fn mono(self) -> bool {
         self == Style::Terminal
     }
@@ -150,7 +164,7 @@ impl Style {
     }
     /// Dark text on a light background.
     pub fn light(self) -> bool {
-        matches!(self, Style::Road | Style::Win98 | Style::Win11Light | Style::Sakura) || (self == Style::Mac && mac_light())
+        matches!(self, Style::Road | Style::Win98 | Style::Win11Light | Style::Sakura | Style::SmoothLight) || (self == Style::Mac && mac_light())
     }
 }
 
@@ -285,6 +299,18 @@ mod tests {
         assert!(Style::Mac.beta());
         let index = ALL.iter().position(|&s| s == Style::Mac).unwrap();
         assert_eq!(PALS[index].accent, rgb(10, 132, 255));
+    }
+
+    #[test]
+    fn the_smooth_styles_are_floating_islands_in_dark_and_light() {
+        assert_eq!(Style::parse("smooth"), Style::Smooth);
+        assert_eq!(Style::parse("SMOOTH-LIGHT"), Style::SmoothLight);
+        assert!(!Style::Smooth.light() && Style::SmoothLight.light());
+        for s in ALL {
+            assert_eq!(s.islands(), matches!(s, Style::Smooth | Style::SmoothLight), "{s:?}");
+            assert_eq!(s.docks(), s.islands() || matches!(s, Style::Dock | Style::Mac), "{s:?}");
+        }
+        assert!(!square_with(Style::Smooth, Corners::Style) && !Style::Smooth.glass());
     }
 
     #[test]

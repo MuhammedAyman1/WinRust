@@ -15,6 +15,10 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                 v.extend(more_rect(i));
                 v.extend(vpn_quit_rect(i));
             }
+            if soft::on() {
+                v.extend(soft::quick_rects());
+                return v;
+            }
             let mc = media_card(w);
             let glass = crate::mac();
             for j in 0..3u8 {
@@ -49,6 +53,7 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
             v.push((r(w - 54, h - 50, w - 14, h - 10), Act::Settings("ms-settings:")));
             v
         }
+        Kind::Cal if day::on() => day::rects(),
         Kind::Cal => {
             let mut v = vec![(rm(CAL_W - 84, 10, CAL_W - 52, 42), Act::CalPrev), (rm(CAL_W - 48, 10, CAL_W - 16, 42), Act::CalNext), (rm(16, 10, CAL_W - 100, 42), Act::CalToday)];
             let (y, m) = CAL.get();
@@ -220,6 +225,9 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                 if store_on() {
                     v.push((r(20, start_top(), w - 20, start_top() + 52), Act::Store));
                 }
+                if soft::on() {
+                    v.push((r(12, h - 58, w - 340, h - 16), Act::Settings("ms-settings:yourinfo")));
+                }
                 if crate::mac() {
                     v.push((r(12, h - 54, (w - 16 - power_order().len() as i32 * 44 - 12).min(12 + 220), h - 10), Act::Settings("ms-settings:yourinfo"))); // who is signed in
                 }
@@ -228,7 +236,7 @@ pub(super) fn rects(k: Kind) -> Vec<(RECT, Act)> {
                     v.extend(links().into_iter().enumerate().map(|(j, i)| (r(w - SIDE_W, top + LINK_H * j as i32, w - 12, top + LINK_H * (j as i32 + 1)), Act::Link(i as u8))));
                 }
                 v.extend(power_rects(w, h));
-                if show_start_search() { v.push((r(w - 58, 24, w - 26, 52), Act::Keyboard)); } // inside the search field, at its right end
+                if show_start_search() { v.push((if soft::on() { r(w - 57, 25, w - 25, 57) } else { r(w - 58, 24, w - 26, 52) }, Act::Keyboard)); } // inside the search field, at its right end
                 if fav_on() {
                     let tw = (w - 32) / FAV_N as i32;
                     v.extend(favorites().into_iter().enumerate().map(|(j, ai)| {

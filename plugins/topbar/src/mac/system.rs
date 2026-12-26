@@ -112,6 +112,30 @@ pub(crate) unsafe fn draw_avatar(dc: HDC, x: f32, y: f32, s: f32) -> bool {
     ok
 }
 
+/// `img` in a box `s` px wide at (x, y) with corners of `rad`: scaled by its shorter side and centred. false = nothing drawn.
+pub(crate) unsafe fn draw_picture(dc: HDC, img: *mut GpImage, x: f32, y: f32, s: f32, rad: f32) -> bool {
+    use windows_sys::Win32::Graphics::GdiPlus::{GdipCreateTexture, GdipDeleteBrush, GdipDeletePath, GdipFillPath, GdipGetImageHeight, GdipGetImageWidth, GdipScaleTextureTransform, GdipTranslateTextureTransform, GpBrush, GpTexture, MatrixOrderAppend, WrapModeClamp};
+    let g = if img.is_null() { null_mut() } else { canvas(dc) };
+    if g.is_null() {
+        return false;
+    }
+    let (mut iw, mut ih, mut brush) = (0u32, 0u32, null_mut::<GpTexture>());
+    GdipGetImageWidth(img, &mut iw);
+    GdipGetImageHeight(img, &mut ih);
+    let ok = iw > 0 && ih > 0 && GdipCreateTexture(img, WrapModeClamp, &mut brush) == 0 && !brush.is_null();
+    if ok {
+        let k = s / iw.min(ih) as f32;
+        GdipScaleTextureTransform(brush, k, k, MatrixOrderAppend);
+        GdipTranslateTextureTransform(brush, x - (iw as f32 * k - s) / 2.0, y - (ih as f32 * k - s) / 2.0, MatrixOrderAppend);
+        let path = shapes::round_path(x, y, s, s, rad);
+        GdipFillPath(g, brush as *mut GpBrush, path);
+        GdipDeletePath(path);
+        GdipDeleteBrush(brush as *mut GpBrush);
+    }
+    GdipDeleteGraphics(g);
+    ok
+}
+
 /// Windows has an update waiting for a restart (Settings, Windows Update: "Restart required"): it leaves this key
 /// until the restart is done. Asked of the registry every ten seconds at most.
 pub(crate) fn update_waits() -> bool {

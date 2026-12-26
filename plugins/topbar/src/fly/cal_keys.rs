@@ -11,7 +11,7 @@ fn turn(y: i32, m: i32) -> (i32, i32) {
 }
 
 /// The day `vk` goes to from `(y, m, d)`; another month keeps the number, or takes its last day.
-fn step((mut y, mut m, mut d): Day, vk: u16) -> Option<Day> {
+pub(super) fn step((mut y, mut m, mut d): Day, vk: u16) -> Option<Day> {
     let days = match vk {
         VK_LEFT => -1,
         VK_RIGHT => 1,

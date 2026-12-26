@@ -4,6 +4,13 @@ use super::*;
 
 pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
     match a {
+        Act::CalPrev | Act::CalNext if day::on() && !day::whole() => day::turn_week(a == Act::CalNext),
+        Act::WeekDay(i) => day::pick(day::week()[i as usize]),
+        Act::Fold | Act::DayTab(_) | Act::TodoDel(_) | Act::Copy(_) | Act::CopyDel(_) | Act::Timer(_) | Act::Seek => day::act(a, x),
+        Act::BarSettings => {
+            close();
+            crate::settings::bar_settings();
+        }
         Act::CalPrev | Act::CalNext => {
             let (mut y, mut m) = CAL.get();
             m += if a == Act::CalNext { 1 } else { -1 };
@@ -134,6 +141,8 @@ pub(super) unsafe fn run_panel_act(a: Act, rect: RECT, x: i32) {
             }
         }
         Act::PinGroupMember(_) => {}
+        Act::PowerMenu if soft::on() && is_open(Kind::Quick) => soft::power_pick(),
+        Act::PowerMenu if soft::on() => POWER_MENU.set(true), // Start shows them in its foot
         Act::PowerMenu => {
             // Two-column Win7 Start's shut-down arrow: open or close the power menu above the button.
             if crate::start_win7() {

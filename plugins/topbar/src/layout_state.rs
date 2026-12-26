@@ -187,6 +187,7 @@ pub(crate) fn bar_click_axis(vertical: bool, bar_x: i32, x: i32, y: i32) -> i32 
 pub(crate) unsafe fn tip_cx(l: &Layout, h: i32) -> i32 {
     // along the bar: screen x for a bottom bar, screen y for a side bar
     (if vert() { crate::barmon::top() } else { bar_x_w().0 }) + match h {
+        GEAR | SEARCH | TASKVIEW | TRASH if isles::on() => l.power.0 + power_keys().iter().position(|&k| k == h).unwrap_or(0) as i32 * sc(32) + sc(16),
         GEAR => l.gear_x + sc(GEAR_X.1 / 2),
         TRASH => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,
         TOOLS => l.lead_pos(h).unwrap_or(l.x0) + l.bw / 2,

@@ -140,7 +140,7 @@ fn argb(c: u32) -> u32 {
 }
 
 /// A GDI+ canvas over the bar's DC, freed when dropped.
-struct Canvas(*mut gp::GpGraphics);
+pub(super) struct Canvas(*mut gp::GpGraphics);
 
 impl Drop for Canvas {
     fn drop(&mut self) {
@@ -149,7 +149,7 @@ impl Drop for Canvas {
 }
 
 impl Canvas {
-    unsafe fn on(dc: HDC) -> Option<Canvas> {
+    pub(super) unsafe fn on(dc: HDC) -> Option<Canvas> {
         let g = crate::mac::canvas(dc);
         (!g.is_null()).then_some(Canvas(g))
     }
@@ -177,11 +177,23 @@ impl Canvas {
         self.with_brush(c, |b| _ = gp::GdipFillEllipse(self.0, b, cx - d / 2.0, cy - d / 2.0, d, d));
     }
 
-    unsafe fn line(&self, c: u32, w: f32, x1: f32, y1: f32, x2: f32, y2: f32) {
+    pub(super) unsafe fn line(&self, c: u32, w: f32, x1: f32, y1: f32, x2: f32, y2: f32) {
         self.with_pen(c, w, |p| _ = gp::GdipDrawLine(self.0, p, x1, y1, x2, y2));
     }
 
-    unsafe fn arc(&self, c: u32, w: f32, cx: f32, cy: f32, d: f32, start: f32, sweep: f32) {
+    /// A smooth line through `pts`.
+    pub(super) unsafe fn curve(&self, c: u32, w: f32, pts: &[(f32, f32)]) {
+        let pts: Vec<gp::PointF> = pts.iter().map(|&(x, y)| gp::PointF { X: x, Y: y }).collect();
+        self.with_pen(c, w, |p| _ = gp::GdipDrawCurve2(self.0, p, pts.as_ptr(), pts.len() as i32, 0.35));
+    }
+
+    /// The edge of a polygon.
+    pub(super) unsafe fn outline(&self, c: u32, w: f32, pts: &[(f32, f32)]) {
+        let pts: Vec<gp::PointF> = pts.iter().map(|&(x, y)| gp::PointF { X: x, Y: y }).collect();
+        self.with_pen(c, w, |p| _ = gp::GdipDrawPolygon(self.0, p, pts.as_ptr(), pts.len() as i32));
+    }
+
+    pub(super) unsafe fn arc(&self, c: u32, w: f32, cx: f32, cy: f32, d: f32, start: f32, sweep: f32) {
         self.with_pen(c, w, |p| _ = gp::GdipDrawArc(self.0, p, cx - d / 2.0, cy - d / 2.0, d, d, start, sweep));
     }
 

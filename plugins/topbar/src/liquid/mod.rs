@@ -41,6 +41,7 @@ pub(crate) enum Mat {
 
 mod capture;
 mod fade;
+mod frost;
 mod gpu;
 mod strip;
 mod surface;
@@ -52,6 +53,7 @@ mod liquid_tests;
 pub(crate) static PICTURE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
 pub(crate) use capture::{aside, forget, home, note, refresh};
+pub(crate) use frost::{corner, on_frost, panel_window};
 pub(crate) use gpu::{ready, stop, warm};
 pub(crate) use strip::repaint_strip;
 pub(crate) use surface::{base, finish, present};

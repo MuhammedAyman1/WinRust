@@ -133,8 +133,8 @@ unsafe fn proc_at(hw: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
         WM_TIMER => {
             if k == Kind::Cal {
                 crate::notif::refresh();
-                if !refresh_calendar() { return 0; }
-                hover_calendar(hw);
+                if day::on() { crate::quick::poll_media(); }
+                if refresh_calendar() { hover_calendar(hw); } else if !day::on() { return 0; } // its clock and the track go on
             }
             if k == Kind::Quick {
                 QUICK_READ.with_borrow_mut(ReadSlot::request);

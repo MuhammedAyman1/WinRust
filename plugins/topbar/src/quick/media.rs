@@ -72,6 +72,12 @@ fn session() -> Option<Session> {
     preferred_session(&manager()?)
 }
 
+/// Reads what plays now on a thread of its own, one at a time.
+pub(crate) fn poll_media() {
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    crate::shared::spawn_one(&BUSY, read_media);
+}
+
 pub(crate) fn read_media() {
     use windows::Media::Control::GlobalSystemMediaTransportControlsSessionPlaybackStatus as S;
     let m = session().and_then(|s| {
@@ -95,6 +101,7 @@ pub(crate) fn read_media() {
             })
             .unwrap_or((0, 0));
         let app_id = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
+        super::cover::read(&p, format!("{app_id}|{}|{}", p.Title().unwrap_or_default(), p.AlbumTitle().unwrap_or_default()));
         Some(Media { session: Some(s), title: p.Title().map(|t| t.to_string()).unwrap_or_default(), artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(), playing, app_id, pos, len, at })
     });
     *MEDIA.lock().unwrap() = m;

@@ -132,6 +132,9 @@ pub fn on_day(d: (i32, i32, i32)) -> Vec<Rem> {
     day_rows(&LIST.lock().unwrap(), d)
 }
 
+/// Every reminder, by its next time: the day panel's list of what is still to do. A missed one is among them.
+pub fn all() -> Vec<Rem> { LIST.lock().unwrap().clone() }
+
 /// When a reminder of `at` comes back if it is put off at `n`. By the clock on the wall: in the hour that daylight saving
 /// skips it comes when the clock jumps, in the one it repeats up to an hour late, never at once.
 fn snoozed(at: When, by: Snooze, n: When) -> When {

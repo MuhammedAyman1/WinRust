@@ -10,7 +10,9 @@ pub(crate) fn power_keys() -> Vec<i32> {
         return if opt(Opt::Keyboard) != 0 { vec![KEYB] } else { Vec::new() };
     }
     static HIB: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    pill_keys(opt(Opt::Keyboard) != 0, power_shown(), *HIB.get_or_init(winrust_common::power::can_hibernate), opt(Opt::PowerOrder))
+    let mut keys = if isles::on() { tools_keys() } else { Vec::new() }; // Start and the apps have an island to themselves
+    keys.extend(pill_keys(opt(Opt::Keyboard) != 0, power_shown(), *HIB.get_or_init(winrust_common::power::can_hibernate), opt(Opt::PowerOrder)));
+    keys
 }
 
 /// The pill's keys: `keyboard` adds the touch keyboard, `shown` the power buttons, `hibernate` the Hibernate button,

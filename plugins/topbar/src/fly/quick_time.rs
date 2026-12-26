@@ -72,13 +72,16 @@ pub(super) fn activate(choice: Option<usize>) {
     }
 }
 
-const TOP: i32 = CAL_H + 28 - CTX_ROW * TIMES.len() as i32;
+/// The clock button's top left, logical px; its menu opens above it.
+fn at() -> (i32, i32) { if day::on() { day::plan().input_time() } else { (CAL_W - 102, CAL_H + 38) } }
 
-fn button() -> RECT { r(CAL_W - 102, CAL_H + 38, CAL_W - 72, CAL_H + 68) }
+fn top() -> i32 { at().1 - 10 - CTX_ROW * TIMES.len() as i32 }
+
+fn button() -> RECT { let (x, y) = at(); r(x, y, x + 30, y + 30) }
 
 fn row(i: usize) -> RECT {
-    let y = TOP + i as i32 * CTX_ROW;
-    r(CAL_W - 211, y, CAL_W - 72, y + CTX_ROW)
+    let (x, y) = (at().0, top() + i as i32 * CTX_ROW);
+    r(x - 109, y, x + 30, y + CTX_ROW)
 }
 
 fn enabled() -> bool {
@@ -103,12 +106,15 @@ pub(super) unsafe fn paint(dc: HDC, glyph: HFONT, label: HFONT) {
     let base = card();
     let accent = mix(base, pal().accent, 0.18);
     let active = open() || hot(None);
-    fill(dc, button(), if active { accent } else { mix(base, pal().text, 0.06) }, sc(10));
+    if active || !day::on() { fill(dc, button(), if active { accent } else { mix(base, pal().text, 0.06) }, sc(10)); }
     SelectObject(dc, glyph);
-    text(dc, "\u{E823}", button(), if enabled() { pal().text } else { pal().dim }, DT_CENTER);
+    text(dc, "\u{E823}", button(), if enabled() && (active || !day::on()) { pal().text } else { pal().dim }, DT_CENTER);
     if !open() { return; }
     // The grid text batch has already been flushed, so its numbers stay under this surface.
-    draw::surface(dc, r(CAL_W - 217, TOP - 6, CAL_W - 66, CAL_H + 34), base, sc(12));
+    let (x, y) = at();
+    let menu = r(x - 115, top() - 6, x + 36, y - 4);
+    draw::cover(dc, menu, sc(12));
+    draw::surface(dc, menu, base, sc(12));
     SelectObject(dc, label);
     for (i, preset) in TIMES.iter().enumerate() {
         let rc = row(i);

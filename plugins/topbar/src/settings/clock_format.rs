@@ -108,6 +108,9 @@ pub(crate) fn render(t: &SYSTEMTIME, original: (String, String), side: bool) -> 
 
 pub(crate) fn custom() -> bool { CURRENT.get() != Format::default() }
 
+/// Whether the user chose how the date looks.
+pub(crate) fn own_date() -> bool { let f = CURRENT.get(); f.date != 0 || f.weekday }
+
 pub(crate) fn custom_time() -> bool { CURRENT.get().hour != 0 }
 
 pub(crate) fn toggle_seconds() {

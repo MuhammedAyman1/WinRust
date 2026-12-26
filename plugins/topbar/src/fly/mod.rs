@@ -8,6 +8,8 @@ mod bt;
 mod cal_keys;
 mod calendar;
 mod quick_time;
+mod day;
+mod soft;
 mod tiles;
 pub(crate) mod menus; // the bar's right-click menu; its labels are shown in the settings' Bar menu page too
 mod admin;
@@ -113,6 +115,9 @@ enum Act {
     CalPrev,
     CalNext,
     CalToday,
+    // the day panel (fly/day): a day of the week in view, the week or the month, the list in view, done with a thing to do,
+    // a copied thing back on the clipboard or gone, so many minutes for the timer (0 stops it), the track's line, the gear
+    WeekDay(u8), Fold, DayTab(u8), TodoDel(usize), Copy(usize), CopyDel(usize), Timer(u32), Seek, BarSettings,
     CalDay(i32), // a day of the shown month: the reminders below are for it
     RemEvery, // the reminder being typed: once, every day, week or month
     RemAdd,
@@ -256,7 +261,7 @@ pub(crate) fn clear_windows_recent() { start::clear_windows_recent(); }
 
 /// Update Start without clearing its session history when switching between enabled layouts.
 pub(crate) fn set_windows_recent_layout(layout: crate::StartRecentLayout) {
-    crate::set_opt(crate::Opt::StartRecent, layout as u32);
+    crate::set_opt(crate::Opt::StartRecent, crate::start_recent_opt(layout));
     if is_open(Kind::Start) && !crate::start_mac() {
         clamp_start_scroll(size(Kind::Start).0);
         unsafe { invalidate() };
@@ -275,7 +280,7 @@ pub(crate) unsafe fn pinned_page_option_changed() {
 }
 
 /// Whether flyout `k` uses the glass window surface (Win7 Start paints an opaque GDI panel even in macOS style).
-pub(super) fn fly_glass(k: Kind) -> bool { fly_glass_of(style().glass(), k, crate::start_win7()) }
+pub(super) fn fly_glass(k: Kind) -> bool { fly_glass_of(style().glass() || style().islands(), k, crate::start_win7()) }
 pub(super) fn fly_glass_of(glass: bool, k: Kind, start_win7: bool) -> bool { glass && !(k == Kind::Start && start_win7) }
 
 /// Short status line shown at the bottom of the open panel (Start: "Added to Start: ...").

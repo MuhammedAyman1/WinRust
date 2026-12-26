@@ -35,7 +35,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         Vec::new()
     } else {
         // the background (gradient, facets, hairlines) is the same every frame: drawn once per size / style, then copied
-        BitBlt(dc, 0, 0, cr.right, h, bg_layer(wdc, cr), 0, 0, SRCCOPY);
+        if !crate::isles::base(bits, cr.right, h, || crate::isles::spans(&layout(cr.right))) { BitBlt(dc, 0, 0, cr.right, h, bg_layer(wdc, cr), 0, 0, SRCCOPY); }
         if per_pixel { background(bits, cr.right, h) } else { Vec::new() }
     };
     let _pm = winrust_common::dwrite::premultiplied_scope(!style().glass() && alpha < 255);
@@ -102,6 +102,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
             let act = b.wins.contains(&fg);
             let att = !act && flash_phase() && flashing_in(&b.wins); // flashing: blinks until it is activated (#129)
             let (th, ta, tp) = (if lifted { 1.0 } else { hv(i as i32, hot == i as i32) }, hv(2000 + i as i32, act), press_t(i as i32));
+            let ta = if crate::isles::on() && !labeled { 0.0 } else { ta }; // on an island only the mark says which app is in front
             if th > 0.01 || ta > 0.01 || tp > 0.0 {
                 let base = if labeled { mix(pal().bg, pal().text, 0.05) } else { pal().bg };
                 fill(dc, r, mix(mix(mix(base, pal().hover, th), active_bg, ta), pal().accent, 0.5 * tp), rad);
@@ -110,7 +111,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
                 let base = if win98 { pal().bg } else { mix(pal().bg, pal().text, 0.05) };
                 fill(dc, r, base, rad);
             }
-            if att {
+            if att && !crate::isles::on() {
                 fill(dc, r, mix(pal().bg, pal().accent, 0.4), rad);
             }
             if i == 0 {
@@ -142,10 +143,11 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
                 task_icon(dc, ic, x + (bw - isz) / 2, mid - isz / 2 - sc(2) - (sc(1) as f32 * th) as i32, isz, att, &b.wins);
                 if !b.wins.is_empty() {
                     let min = b.wins.iter().all(|&w| IsIconic(w) != 0);
-                    let pw = sc(6) + (sc(12) as f32 * ta) as i32; // the running-app pill stretches when its window is active
+                    let (dot, thick) = if crate::isles::on() { (4, 4) } else { (6, 3) };
+                    let pw = sc(dot) + (sc(12) as f32 * hv(2000 + i as i32, act)) as i32; // the running-app pill stretches when its window is active
                     let py = bot - mark_gap;
-                    let col = if act || att { pal().accent } else if min { mix(pal().dim, pal().bg, 0.45) } else { pal().dim };
-                    app_pill(dc, RECT { left: x + (bw - pw) / 2, top: py, right: x + (bw + pw) / 2, bottom: py + sc(3) }, bw, &b.wins, col, act || att);
+                    let col = if att && crate::isles::on() { crate::isles::AMBER } else if act || att { pal().accent } else if min { mix(pal().dim, pal().bg, 0.45) } else { pal().dim };
+                    app_pill(dc, RECT { left: x + (bw - pw) / 2, top: py, right: x + (bw + pw) / 2, bottom: py + sc(thick) }, bw, &b.wins, col, act || att);
                 }
             }
         }
@@ -158,8 +160,8 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
         }
     });
 
-    // a hairline between the app buttons and the tray side
-    fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0);
+    // a hairline between the app buttons and the tray side; islands have a gap there
+    if !crate::isles::on() { fill(dc, RECT { left: l.apps.0 - sc(5), top: mid - sc(9), right: l.apps.0 - sc(5) + 1, bottom: mid + sc(9) }, pal().line, 0); }
 
     if win98 { // the notification area is one sunken field
         fill(dc, RECT { left: l.apps.0 - sc(2), top, right: l.clock.1, bottom: bot }, mix(pal().bg, 0, 0.06), rad);
@@ -192,7 +194,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
     });
 
     draw_widgets(dc, &l, top, bot);
-    argus::place_tray(l.sys.0, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
+    argus::place_tray(l.wid.1, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
     // system group: language on its own, then one pill for wifi + volume + battery (like Windows 11: they open one panel)
     paint_power(dc, &l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });
     let tb = RECT { left: l.sys.0, top, right: l.sys.1, bottom: bot };
@@ -243,11 +245,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
     if l.clock.1 > l.clock.0 {
         let cb = cell(l.clock.0, l.clock.1 - l.clock.0);
         glow(dc, CLOCK, hot == CLOCK || fly::is_open(fly::Kind::Cal) && !fly::month_only(), cb, pal().bg, pal().hover, sc(8));
-        let (tm, dt) = clock_texts();
-        SelectObject(dc, f_bold);
-        text(dc, &tm, RECT { left: cb.left, top: cb.top, right: cb.right, bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) } }, pal().text, DT_CENTER);
-        SelectObject(dc, f_small);
-        text(dc, &dt, RECT { left: cb.left, top: mid - sc(1), right: cb.right, bottom: cb.bottom }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        crate::isles::clock(dc, cb, mid, f_small, f_bold);
     }
     // Windows 7: the show-desktop strip at the bar's right end — layout() reserves sc(showdesk_w()) right of the
     // clock, and hit() sends a click there to SHOWDESK (#87's sliver, now wide enough to aim at)

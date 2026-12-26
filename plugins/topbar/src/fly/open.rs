@@ -82,6 +82,7 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
             }
             Kind::Cal => {
                 reset_notes();
+                day::opened();
                 crate::notif::opened();
                 crate::days::refresh();
             }
@@ -134,7 +135,10 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
                 let bw = (br - bx).max(1);
                 let menu_x = map_coord(MENU_X.get(), sys_mon[0], sys_mon[2], ml, mr) - w / 2;
                 // Win7 Start hugs the screen's left edge; the other flyouts keep their 8 px air.
-                ml + flyout_x(k, w, sw, bx - ml, bw, opens_at_left(k), menu_x - ml, if w7 { 0 } else { sc(8) })
+                match crate::isles::anchor(k, sys_bw).filter(|_| k != Kind::Menu && !w7) {
+                    Some(at) => (map_coord(sys_bx + at, sys_mon[0], sys_mon[2], ml, mr) - w / 2).min(mr - w - sc(8)).max(ml + sc(8)),
+                    None => ml + flyout_x(k, w, sw, bx - ml, bw, opens_at_left(k), menu_x - ml, if w7 { 0 } else { sc(8) }),
+                }
             };
             // min/max, not clamp: a page taller than the screen (the bar page at 150 %) made clamp panic and the menu never
             // showed on a side bar (#271)
@@ -156,7 +160,9 @@ fn show_panel(k: Kind, catalog: Option<std::thread::JoinHandle<()>>, activate: b
                 // nothing of it is on screen: the pointer and its wheel go to what is under it
                 SetWindowLongPtrW(hw, GWL_EXSTYLE, GetWindowLongPtrW(hw, GWL_EXSTYLE) | (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE) as isize);
             }
-            if glass {
+            if glass && style().islands() {
+                crate::liquid::panel_window(hw);
+            } else if glass {
                 crate::mac_glass(hw); // also tells Windows not to round the window: the glass has its own corners
             } else {
                 SetLayeredWindowAttributes(hw, 0, if animate { 0 } else { 255 }, LWA_ALPHA); // starts invisible, anim_step fades it in

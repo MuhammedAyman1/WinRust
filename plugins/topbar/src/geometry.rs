@@ -18,11 +18,11 @@ pub(super) fn vert() -> bool {
     matches!(i18n::style::side(), i18n::style::Side::Left | i18n::style::Side::Right)
 }
 
-/// Whether the bottom-edge bar uses the floating layout: always for Dock and the macOS style, with the floating dock
+/// Whether the bottom-edge bar uses the floating layout: always for Dock, the macOS and the Smooth styles, with the floating dock
 /// option on (the bar then floats over windows that keep the whole screen), or otherwise only when autohide and the
 /// option are on.
 pub(super) fn floats(s: Style, side: i18n::style::Side, autohide: bool, enabled: bool, float_dock: bool) -> bool {
-    side == i18n::style::Side::Bottom && (matches!(s, Style::Dock | Style::Mac) || float_dock || (autohide && enabled))
+    side == i18n::style::Side::Bottom && (s.docks() || float_dock || (autohide && enabled))
 }
 
 pub(super) fn floating_bar() -> bool {
@@ -88,7 +88,7 @@ pub(super) unsafe fn bar_x_w() -> (i32, i32) {
 
 /// Natural width needed by the current buttons and the controls to their right.
 pub(super) unsafe fn fit_content_w() -> Option<i32> {
-    if !fit::keep_natural_widths(opt(Opt::FitContent) != 0, floating_bar()) || vert() {
+    if !fit_mode() {
         return None;
     }
     let (_, icon_slot, label_max) = bar_button_limits();
@@ -110,12 +110,12 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     // Reserving the wrong one left the bar narrower than the row it holds and its last buttons under the tray
     // chevron and the widget pills (#540, #1915). Labeled buttons are accounted for separately below.
     let compact_w = fit::compact_reserve(show_labels(), icon_slot, fit::compact_width(icon_px(), icon_air()));
-    let left = sc(GEAR_X.0)
+    let left = if isles::on() { 0 } else { sc(GEAR_X.0) }
         + if start_left { compact_w + gap } else { 0 }
         + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
-    let right = sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
+    let right = if isles::on() { isles::reserve() } else { sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
         + sc(4) + sys_w() + widgets::width() + argus::width() + sc(24) * tray_count() as i32 + sc(16)
-        + sc(i32::from(win7() && !vert()) * showdesk_w()); // the strip is right of the clock (buttons.rs layout)
+        + sc(i32::from(win7() && !vert()) * showdesk_w()) }; // the strip is right of the clock (buttons.rs layout)
     Some(fit::content_width(compact_n, labeled_n, gap, compact_w, label_max, left, right))
 }
 
@@ -227,8 +227,11 @@ pub(super) fn clock_width_for(dock: bool) -> i32 {
     }
 }
 
-/// The cell of the clock: the wider of its two lines plus the same air on both sides.
+/// The cell of the clock: the wider of its two lines plus the same air on both sides; an island has them side by side.
 pub(super) fn clock_cell_w(tw: i32, dw: i32) -> i32 {
+    if isles::on() {
+        return isles::clock_line_w(tw, dw, sc(8)) + 2 * sc(4);
+    }
     (tw.max(dw) + 2 * sc(CLOCK_PAD)).max(sc(CLOCK_MIN))
 }
 

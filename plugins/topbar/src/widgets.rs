@@ -10,6 +10,8 @@ use super::*;
 use std::sync::Mutex;
 
 mod draw;
+pub(crate) mod isle;
+mod loads;
 mod net;
 mod parts;
 pub(crate) use net::island_stats;
@@ -144,7 +146,7 @@ fn record(samples: &mut [u8; HISTORY], percent: u8) -> bool {
 }
 
 pub(crate) fn meter_width() -> i32 {
-    if crate::opt(Opt::CpuWidget) == 2 && !vert() && !second::hides().widgets { sc(30) } else { 0 }
+    if crate::opt(Opt::CpuWidget) == 2 && !vert() && !second::hides().widgets { isle::meter() } else { 0 }
 }
 
 pub(crate) fn cpu_tip() -> String {
@@ -183,6 +185,7 @@ fn mem_load() -> u32 {
     let mut m: MEMORYSTATUSEX = unsafe { zeroed() };
     m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
     unsafe { GlobalMemoryStatusEx(&mut m) };
+    loads::set_used(m.ullTotalPhys.saturating_sub(m.ullAvailPhys));
     m.dwMemoryLoad
 }
 
@@ -197,6 +200,7 @@ fn own() -> (Vec<String>, bool) {
         if crate::opt(Opt::CpuWidget) == 2 {
             changed = record(&mut LOAD.lock().unwrap(), pct);
         } else {
+            changed = crate::isles::on() && loads::record(pct);
             cpu = Some(format!("CPU {pct}%"));
         }
     }
@@ -258,8 +262,7 @@ fn parse(s: &str) -> Vec<String> {
     winrust_common::mods::parse_widgets(s)
 }
 
-const PAD: i32 = 10; // inside a pill, each side
-const GAP: i32 = 4;
+use isle::{gap, pad};
 
 type Latched = std::collections::BTreeMap<i32, Vec<i32>>;
 /// The pill widths by the digit cell they were latched at: bars on monitors of different scales must not reset each other's.
@@ -282,12 +285,12 @@ fn slots(dc: HDC, f: HFONT, t: &[String]) -> Vec<i32> {
     let widths = latched(&mut all, cell, t.len());
     for (i, s) in t.iter().enumerate() {
         let sam = sample(s);
-        let want = if let Some(p) = winrust_common::mods::parts::decode(s) {
-            (unsafe { draw::content_width(dc, f, &p) }) + 2 * sc(PAD)
+        let want = if let Some(d) = isle::drawn(sam) {
+            (unsafe { d.width(dc, f) }) + 2 * sc(pad())
         } else if sam.contains('\n') {
-            sam.lines().map(|l| unsafe { text_size(dc, f, l).0 }).max().unwrap_or(0) + 2 * sc(PAD)
+            sam.lines().map(|l| unsafe { text_size(dc, f, l).0 }).max().unwrap_or(0) + 2 * sc(pad())
         } else {
-            (unsafe { text_size(dc, f, sam).0 }) + 2 * sc(PAD)
+            (unsafe { text_size(dc, f, sam).0 }) + 2 * sc(pad())
         };
         let want = (want + cell - 1) / cell * cell; // a digit more is a whole cell, never half of one
         widths[i] = widths[i].max(want);
@@ -299,12 +302,12 @@ fn slots(dc: HDC, f: HFONT, t: &[String]) -> Vec<i32> {
 pub(crate) fn width() -> i32 {
     let t = texts();
     if t.is_empty() || vert() {
-        return meter_width();
+        return isle::alone(meter_width());
     }
     unsafe {
         let [_, f_small, _, _] = bar_fonts();
         let dc = CreateCompatibleDC(null_mut());
-        let w: i32 = slots(dc, f_small, &t).iter().map(|w| w + sc(GAP)).sum::<i32>() + sc(GAP);
+        let w: i32 = slots(dc, f_small, &t).iter().map(|w| w + sc(gap())).sum::<i32>() + sc(gap());
         DeleteDC(dc);
         w + meter_width()
     }
@@ -316,21 +319,21 @@ pub(crate) unsafe fn paint(dc: HDC, x0: i32, top: i32, bot: i32) {
 
 pub(crate) unsafe fn paint_for(dc: HDC, x0: i32, top: i32, bot: i32, glass: bool, alpha: u8) {
     let meter = meter_width();
-    if meter > 0 { paint_meter(dc, x0, (top + bot) / 2, meter); }
+    if meter > 0 { paint_meter(dc, x0 + isle::lead(), (top + bot) / 2, meter - isle::lead()); }
     let t = texts();
     if t.is_empty() { return; }
     let [_, f_small, _, _] = bar_fonts();
     let ws = slots(dc, f_small, &t); // the widths `width()` gave the layout: a pill keeps its size when it is repainted
-    let mut x = x0 + meter + sc(GAP);
+    let mut x = x0 + meter + sc(gap());
     let (pt, pb) = (top + sc(4), bot - sc(4));
     for (i, s) in t.iter().enumerate() {
         let w = ws.get(i).copied().unwrap_or(0);
         let r = RECT { left: x, top: pt, right: x + w, bottom: pb };
-        let pill = mix(pal().bg, pal().hover, 0.8);
+        let pill = isle::under();
         if glass { crate::mac::wash(dc, r, 0.1, sc(8)); } else if alpha == 255 { fill(dc, r, pill, sc(8)); }
         SelectObject(dc, f_small);
-        if let Some(p) = winrust_common::mods::parts::decode(s) {
-            draw::pill(dc, f_small, &p, RECT { left: x + sc(PAD), top: pt, right: x + w - sc(PAD), bottom: pb }, pill);
+        if let Some(d) = isle::drawn(s) {
+            d.paint(dc, f_small, RECT { left: x + sc(pad()), top: pt, right: x + w - sc(pad()), bottom: pb }, pill);
         } else if s.contains('\n') {
             // the compact pill: one line per reading, each centred in its own half, never overlapping
             let slot = (pb - pt) / s.lines().count() as i32;
@@ -341,7 +344,7 @@ pub(crate) unsafe fn paint_for(dc: HDC, x0: i32, top: i32, bot: i32, glass: bool
         } else {
             text(dc, s, r, pal().text, DT_CENTER);
         }
-        x = r.right + sc(GAP);
+        x = r.right + sc(gap());
     }
 }
 

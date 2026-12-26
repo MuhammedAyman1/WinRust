@@ -67,6 +67,7 @@ pub(super) fn power_rects(w: i32, h: i32) -> Vec<(RECT, Act)> {
         ];
     }
     let pw = power_order();
+    if soft::on() { return soft::start_buttons(w, h, &pw); }
     let n = pw.len() as i32;
     pw.iter().enumerate().map(|(i, &p)| (r(w - 16 - n * 44 + 44 * i as i32, h - 52, w - 16 - n * 44 + 44 * (i as i32 + 1) - 4, h - 12), Act::Power(p))).collect()
 }

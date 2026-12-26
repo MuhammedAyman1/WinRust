@@ -32,7 +32,9 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     let [f_txt, f_small, f_glyph, f_bold] = bar_fonts();
     let of = SelectObject(dc, f_txt);
     let p = pal();
-    if crate::win7() {
+    if crate::isles::base(bits, cr.right, cr.bottom, || isles(hwnd, cr.right)) {
+        // the row of buttons on one island, the right group on another
+    } else if crate::win7() {
         crate::paint::aero_layer(dc, cr); // the same aero pane as the main bar's, hairline included
     } else {
         fill(dc, cr, p.bg, 0);
@@ -59,6 +61,14 @@ pub(super) unsafe fn paint(hwnd: HWND) {
     present(hwnd, wdc, dc, bits, &bg, cr, alpha, per_pixel, crate::dim::amount(hwnd));
     SelectObject(dc, of);
     EndPaint(hwnd, &ps);
+}
+
+/// The islands of a Smooth bar on another monitor.
+unsafe fn isles(hwnd: HWND, w: i32) -> Vec<(i32, i32)> {
+    let side = right(hwnd).0.width();
+    let row = slots(w, &shown(hwnd), side);
+    let ends = row.first().zip(row.last()).map(|(a, b)| (a.0, b.0 + b.1));
+    crate::isles::second_spans(w, ends, side)
 }
 
 unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
@@ -146,15 +156,11 @@ unsafe fn paint_horiz(hwnd: HWND, dc: HDC, cr: RECT, fonts: [HFONT; 4]) {
     }
 
     if side.clock {
-        let cb = RECT { left: cr.right - side.clock_w, top, right: cr.right - sc(6), bottom: bot };
+        let cb = RECT { left: cr.right - side.clock_w, top, right: cr.right - crate::isles::end_air(), bottom: bot };
         if hot == CLOCK {
             fill(dc, cb, tray::hover::color(), sc(8));
         }
-        let (tm, dt) = clock_texts();
-        SelectObject(dc, f_bold);
-        text(dc, &tm, RECT { bottom: if dt.is_empty() { cb.bottom } else { mid + sc(1) }, ..cb }, pal().text, DT_CENTER);
-        SelectObject(dc, f_small);
-        text(dc, &dt, RECT { top: mid - sc(1), ..cb }, mix(pal().dim, pal().text, 0.35), DT_CENTER);
+        crate::isles::clock(dc, cb, mid, f_small, f_bold);
     }
 
     if side.widgets_w > 0 {

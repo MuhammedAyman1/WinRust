@@ -16,7 +16,8 @@ unsafe fn fill_flat(dc: HDC, r: RECT, c: u32, rad: i32) {
         return;
     }
     // on a frame of glass: straight into its pixels (`rad` is the corner's diameter)
-    if liquid::fill(dc, r.left as f32, r.top as f32, w, h, rad.max(0) as f32 / 2.0, c, 1.0) {
+    let (ink, a) = liquid::on_frost(c);
+    if liquid::fill(dc, r.left as f32, r.top as f32, w, h, liquid::corner(rad), ink, a) {
         return;
     }
     let mut g: *mut GpGraphics = null_mut();

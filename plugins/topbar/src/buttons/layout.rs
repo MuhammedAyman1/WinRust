@@ -38,6 +38,14 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
     let sys = (power.0 - sc(4) - sys_w(), power.0 - sc(4));
     let wid = (sys.0 - widgets::width() - argus::width(), sys.0);
     let apps = (wid.0 - sc(24) * tray_count() as i32, wid.0);
+    // the Smooth styles: the same groups, each on an island of its own; no show-desktop corner past the last one
+    let isle = isles::on().then(|| isles::placed(w - inset));
+    let (clock, power, sys, wid, apps, showdesk_x) = match &isle {
+        Some(g) => (g.clock, g.power, g.sys, g.wid, g.apps, w + 1),
+        None => (clock, power, sys, wid, apps, showdesk_x),
+    };
+    let (row_pad, row_end) = isle.as_ref().map_or((sc(GEAR_X.0), apps.0 - sc(8)), |g| g.row); // where the buttons may be
+    let middle = isle.as_ref().map_or(w, |g| g.row.0 + g.row.1);
     let sl = i18n::style::start_left();
     let btns_len = primary_n() as i32;
     let lead = lead_keys().len() as i32;
@@ -47,23 +55,23 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
         let labeled_n = labeled.iter().filter(|&&on| on).count() as i32;
         let idle_pins = labeled.iter().skip(1).filter(|&&on| !on).count() as i32;
         let compact_n = lead + i32::from(!sl) + idle_pins;
-        let right_edge = apps.0 - sc(8);
-        let base_left = sc(GEAR_X.0) + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
+        let right_edge = row_end;
+        let base_left = row_pad + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
         let avail = (right_edge - (base_left + if sl { icon_max + gap } else { 0 })).max(1);
         let (bw, lw) = compute_widths(avail, gap, compact_n, labeled_n, icon_min, icon_max, label_max, fit_mode());
         let (start_left_x, gear_x) = if sl {
-            let sx = sc(GEAR_X.0);
+            let sx = row_pad;
             (sx, sx + bw + gap)
         } else {
-            (0, sc(GEAR_X.0))
+            (0, row_pad)
         };
         let left_min = gear_x + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
         let gaps = (compact_n + labeled_n - 1).max(0) * gap;
         let row_w = compact_n * bw + labeled_n * lw + gaps;
         let right_limit = right_edge - row_w;
-        let centered = (w - row_w) / 2;
+        let centered = (middle - row_w) / 2;
         let x0 = if i18n::style::align_left() { left_min } else { centered }.min(right_limit).max(left_min);
-        let edge = x0 == left_min;
+        let edge = x0 == left_min && isle.is_none();
         let start_x = if sl { start_left_x } else { x0 + if opt(Opt::StartFirst) != 0 { 0 } else { lead * (bw + gap) } };
         let mut btn_x = Vec::with_capacity(labeled.len());
         let mut btn_w = Vec::with_capacity(labeled.len());
@@ -88,19 +96,19 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
     let group_n = (total_n - i32::from(sl)).max(1);
     let pitch = fit::compact_width(icon_px(), icon_air()); // the number `fit_content_w()` reserves per compact button
     let gear_air = if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
-    let left_min = sc(GEAR_X.0) + if sl { pitch + gap } else { 0 } + gear_air; // clear of the gear (and Start if pinned left)
-    let room = (apps.0 - sc(8) - left_min).max(sc(16)); // from the left end of the row to the tray icons
+    let left_min = row_pad + if sl { pitch + gap } else { 0 } + gear_air; // clear of the gear (and Start if pinned left)
+    let room = (row_end - left_min).max(sc(16)); // from the left end of the row to the tray icons
     // A content-fit bar is capped by the screen, so it squeezes its row like every other bar once the row is wider
     // than the room left of the tray, instead of painting its last buttons under the tray icons (#1915).
     let bw = fit::compact_slot(group_n, room, gap, pitch, sc(16));
     let group_w = group_n * (bw + gap) - gap;
     // ...but never so far right that the windows' buttons run into the tray: then the whole row shifts left
-    let right_limit = (apps.0 - sc(8) - group_w).max(left_min);
-    let start_left_x = if sl { sc(GEAR_X.0) } else { 0 };
-    let gear_x = if sl { sc(GEAR_X.0) + bw + gap } else { sc(GEAR_X.0) };
-    let x0 = if i18n::style::align_left() { left_min } else { ((w - group_w) / 2).clamp(left_min, right_limit) };
+    let right_limit = (row_end - group_w).max(left_min);
+    let start_left_x = if sl { row_pad } else { 0 };
+    let gear_x = if sl { row_pad + bw + gap } else { row_pad };
+    let x0 = if i18n::style::align_left() { left_min } else { ((middle - group_w) / 2).clamp(left_min, right_limit) };
     let start_x = if sl { start_left_x } else { x0 + if opt(Opt::StartFirst) != 0 { 0 } else { lead * (bw + gap) } };
-    Layout { lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, showdesk_x, btn_x: Vec::new(), btn_w: Vec::new(), edge: x0 == left_min }
+    Layout { lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, showdesk_x, btn_x: Vec::new(), btn_w: Vec::new(), edge: x0 == left_min && isle.is_none() }
 }
 
 pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
@@ -136,7 +144,7 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
             return NONE; // a divider's air
         }
     } else if sl {
-        if x < l.start_x + l.bw {
+        if x < l.start_x + l.bw && (!isles::on() || x >= l.start_x) {
             return 0; // Start reaches all the way to the screen corner
         }
         if gear && x >= l.gear_x && x < l.gear_x + sc(GEAR_X.1) {
@@ -152,46 +160,9 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
         if vert() { by <= 0 } else { bx <= 0 }
     };
     let first = || slot_key(0, lead_keys(), opt(Opt::StartFirst) != 0, sl);
-    if x >= l.clock.1 {
-        // The transparent parts of the player must not trigger Show Desktop.
-        return if mac_dock() || x < l.showdesk_x { NONE } else { SHOWDESK };
-    }
-    if x >= l.clock.0 && l.clock.1 > l.clock.0 {
-        return CLOCK;
-    }
-    if x >= l.power.0 {
-        return power_keys().get(((x - l.power.0) / sc(32).max(1)) as usize).copied().unwrap_or(NONE);
-    }
-    if x >= l.sys.0 {
-        let d = x - l.sys.0;
-        if mac_dock() {
-            let st = mac::status().0;
-            return if d < st.lang {
-                LANG
-            } else if net_slot() > 0 && d < st.cuts.0 {
-                WIFI_I
-            } else if d >= st.dev_cut {
-                DEV_I
-            } else if vol_slot() > 0 && (d < st.cuts.1 || BAT.get().0 < 0) {
-                VOL_I
-            } else if BAT.get().0 >= 0 {
-                BAT_I
-            } else {
-                NONE
-            };
-        }
-        let (lw, ww, vw) = (sc(lang_slot()), sc(net_slot()), sc(vol_slot()));
-        let vol_end = lw + ww + vw;
-        let bat_end = vol_end + if BAT.get().0 >= 0 { sc(SYS_BAT) } else { 0 };
-        let devs = !vert() && !devbat::list().is_empty();
-        return if d < lw { LANG } else if ww > 0 && d < lw + ww { WIFI_I } else if vw > 0 && d < vol_end { VOL_I } else if BAT.get().0 >= 0 && (d < bat_end || !devs) { BAT_I } else if devs { DEV_I } else { NONE };
-    }
-    if x >= l.wid.0 {
-        return if x < l.wid.0 + widgets::meter_width() { CPU_METER } else { NONE };
-    }
-    if x >= l.apps.0 {
-        // no chevron when nothing is hidden: the first kept icon then sits in its slot
-        return TAPP + (x - l.apps.0) / sc(24).max(1) + i32::from(!tray::chevron_shown());
+    let group = if isles::on() { isles::group_at(&l, x) } else { group_from_right(&l, x) };
+    if let Some(key) = group {
+        return key;
     }
     if !l.btn_x.is_empty() {
         let lead_n = l.lead + i32::from(!sl);
@@ -216,4 +187,62 @@ pub(crate) unsafe fn hit(hwnd: HWND, x: i32, y: i32) -> i32 {
     let step = (l.bw + l.gap).max(1);
     let (d, i) = (x - l.x0, (x - l.x0) / step);
     if d < 0 && corner && n > 0 { first() } else if d < 0 || d % step >= l.bw || i >= n { NONE } else { slot_key(i, lead_keys(), opt(Opt::StartFirst) != 0, sl) }
+}
+
+/// What the part of the bar right of the app buttons has at `x`, None for the row itself.
+fn group_from_right(l: &Layout, x: i32) -> Option<i32> {
+    Some(if x >= l.clock.1 {
+        // The transparent parts of the player must not trigger Show Desktop.
+        if mac_dock() || x < l.showdesk_x { NONE } else { SHOWDESK }
+    } else if x >= l.clock.0 && l.clock.1 > l.clock.0 {
+        CLOCK
+    } else if x >= l.power.0 {
+        power_at(l, x)
+    } else if x >= l.sys.0 {
+        sys_at(l, x)
+    } else if x >= l.wid.0 {
+        meter_at(l, x)
+    } else if x >= l.apps.0 {
+        tray_at(l, x)
+    } else {
+        return None;
+    })
+}
+
+pub(crate) fn power_at(l: &Layout, x: i32) -> i32 {
+    power_keys().get(((x - l.power.0) / sc(32).max(1)) as usize).copied().unwrap_or(NONE)
+}
+
+pub(crate) fn meter_at(l: &Layout, x: i32) -> i32 {
+    if x < l.wid.0 + widgets::meter_width() { CPU_METER } else { NONE }
+}
+
+pub(crate) fn tray_at(l: &Layout, x: i32) -> i32 {
+    // no chevron when nothing is hidden: the first kept icon then sits in its slot
+    TAPP + (x - l.apps.0) / sc(24).max(1) + i32::from(!tray::chevron_shown())
+}
+
+pub(crate) fn sys_at(l: &Layout, x: i32) -> i32 {
+    let d = x - l.sys.0;
+    if mac_dock() {
+        let st = unsafe { mac::status().0 };
+        return if d < st.lang {
+            LANG
+        } else if net_slot() > 0 && d < st.cuts.0 {
+            WIFI_I
+        } else if d >= st.dev_cut {
+            DEV_I
+        } else if vol_slot() > 0 && (d < st.cuts.1 || BAT.get().0 < 0) {
+            VOL_I
+        } else if BAT.get().0 >= 0 {
+            BAT_I
+        } else {
+            NONE
+        };
+    }
+    let (lw, ww, vw) = (sc(lang_slot()), sc(net_slot()), sc(vol_slot()));
+    let vol_end = lw + ww + vw;
+    let bat_end = vol_end + if BAT.get().0 >= 0 { sc(SYS_BAT) } else { 0 };
+    let devs = !vert() && !devbat::list().is_empty();
+    if d < lw { LANG } else if ww > 0 && d < lw + ww { WIFI_I } else if vw > 0 && d < vol_end { VOL_I } else if BAT.get().0 >= 0 && (d < bat_end || !devs) { BAT_I } else if devs { DEV_I } else { NONE }
 }

@@ -69,13 +69,16 @@ pub(super) unsafe fn clock_texts_for(t: &SYSTEMTIME, locale: u32, h24: bool, sec
         let n = GetTimeFormatW(locale, if secs { 0 } else { 2 }, t, null(), a.as_mut_ptr(), 40).max(1) as usize - 1; // TIME_NOSECONDS
         String::from_utf16_lossy(&a[..n])
     };
+    // on an island the date stands before the time: 'Thu 14' unless the user chose a format
+    let short = isles::on() && !settings::clock_format::own_date();
     let date = CLOCK_DATE.with_borrow_mut(|last| {
-        let key = (locale, t.wYear, t.wMonth, t.wDay);
+        let key = (locale + u32::from(short) * 0x10_0000, t.wYear, t.wMonth, t.wDay);
         if let Some((_, text)) = last.as_ref().filter(|(day, _)| *day == key) {
             return text.clone();
         }
         let mut b = [0u16; 40];
-        let m = GetDateFormatW(locale, 1, t, null(), b.as_mut_ptr(), 40); // DATE_SHORTDATE
+        let day = wide("ddd d");
+        let m = GetDateFormatW(locale, u32::from(!short), t, if short { day.as_ptr() } else { null() }, b.as_mut_ptr(), 40); // 1: DATE_SHORTDATE
         if m <= 1 { return String::new(); }
         let text = String::from_utf16_lossy(&b[..m as usize - 1]);
         *last = Some((key, text.clone()));

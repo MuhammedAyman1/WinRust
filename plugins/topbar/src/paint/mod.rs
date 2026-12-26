@@ -22,6 +22,14 @@ thread_local! {
 }
 
 pub(crate) use bar::paint;
+
+/// The last frame `paint` drew, `w` x `h` px, as the window got it.
+#[cfg(test)]
+pub(crate) unsafe fn last_frame(w: i32, h: i32) -> Vec<u32> {
+    let (_, bits) = FRAME.with(|slot| frame_buffer(slot, null_mut(), w, h, true));
+    std::slice::from_raw_parts(bits, (w * h) as usize).to_vec()
+}
+
 pub(crate) use icons::{
     CHARGING, SAVER, app_mark, app_pill, battery_color, battery_level, battery_moves, bolt, fill, icon_of, mark_colors, set_mark_color,
     task_icon, text, tray_attention,
@@ -30,9 +38,9 @@ pub(crate) use logo::{navigation_px, start_logo};
 pub(crate) use strip::{draw_widgets, invalidate_widgets};
 pub(crate) use surface::{
     FrameBuf, aero_layer, back_buffer, background, bar_alpha, bar_btn_inset, bar_btn_rad,
-    bar_compact_icon, bar_fonts, bar_label_pad, bar_mark_gap, frame_buffer, key_of, layer, present,
+    bar_compact_icon, bar_fonts, bar_label_pad, bar_mark_gap, composite_pixel, frame_buffer, key_of, layer, present,
 };
 #[cfg(test)]
 pub(crate) use icons::parse_mark_colors;
 #[cfg(test)]
-pub(crate) use surface::{bar_fonts_key, composite_pixel};
+pub(crate) use surface::bar_fonts_key;

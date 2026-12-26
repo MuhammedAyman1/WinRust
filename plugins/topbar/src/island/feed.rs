@@ -46,6 +46,37 @@ pub(crate) unsafe fn update() {
     SetTimer(h, TIMER, FRAME_MS, None); // step() fades it in or out and slows the timer when it rests
 }
 
+/// The timer's end on the clock of `now`, 0 = none. The day panel of the islands style starts and stops it as well.
+pub(crate) fn timer() -> u64 { ST.with_borrow(|s| s.timer_end) }
+
+/// Starts the timer for so many minutes, or adds them to the one that runs; 0 stops it.
+pub(crate) unsafe fn set_timer(minutes: u32) {
+    ST.with_borrow_mut(|s| {
+        let ms = minutes as u64 * 60_000;
+        s.timer_end = match (ms, s.timer_end) { (0, _) => 0, (_, 0) => now() + ms, (_, end) => (end + ms).min(now() + 7_200_000) };
+        s.dirty = true;
+    });
+    if on() { update(); }
+}
+
+pub(super) fn timer_over() -> &'static str {
+    t!("Таймер закончился", "Timer finished", ar: "انتهى المؤقّت", tw: "計時器時間到", zh: "计时结束", es: "Temporizador terminado", uk: "Таймер завершився", fr: "Minuteur terminé", de: "Timer abgelaufen", tr: "Zamanlayıcı bitti")
+}
+
+/// Once a second: with the island off nothing else looks at the timer, so it ends with a notice.
+pub(crate) unsafe fn ring() {
+    let over = ST.with_borrow_mut(|s| {
+        let over = s.hwnd.is_null() && s.timer_end != 0 && now() >= s.timer_end;
+        if over { s.timer_end = 0; }
+        over
+    });
+    if over {
+        crate::notif::FRESH.lock().unwrap().push(crate::notif::Note { id: 0, aumid: String::new(), app: timer_over().into(), text: String::new() });
+        PostMessageW(crate::BAR.load(Relaxed) as HWND, crate::TOAST, 0, 0);
+        windows_sys::Win32::System::Diagnostics::Debug::MessageBeep(0x40);
+    }
+}
+
 /// Reads the media session on a worker thread (WinRT calls wait); one at a time.
 pub(super) fn poll_media() {
     crate::shared::spawn_one(&POLLING, crate::quick::read_media);

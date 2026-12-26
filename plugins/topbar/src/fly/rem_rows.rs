@@ -12,8 +12,8 @@ thread_local! {
 fn start(first: usize, before: Option<&[Rem]>, now: &[Rem]) -> usize {
     let Some(before) = before else { return 0 };
     let added = (now.len() > before.len()).then(|| now.iter().position(|r| !before.contains(r))).flatten();
-    let first = added.map_or(first, |i| first.clamp((i + 1).saturating_sub(REM_ROWS), i));
-    first.min(now.len().saturating_sub(REM_ROWS))
+    let first = added.map_or(first, |i| first.clamp((i + 1).saturating_sub(day::events_max()), i));
+    first.min(now.len().saturating_sub(day::events_max()))
 }
 
 /// The calendar opens: from the top again.
@@ -27,15 +27,16 @@ pub(super) fn in_view(day: (i32, i32, i32)) -> (Vec<Rem>, usize, usize) {
     let all = crate::rem::on_day(day);
     let first = LAST.with_borrow(|(d, last)| start(FIRST.get(), (*d == day).then_some(last.as_slice()), &all));
     FIRST.set(first);
-    let (rows, total) = (all.iter().skip(first).take(REM_ROWS).cloned().collect(), all.len());
+    let (rows, total) = (all.iter().skip(first).take(day::events_max()).cloned().collect(), all.len());
     LAST.set((day, all));
     (rows, first, total)
 }
 
 /// The wheel at a point of the screen. true = it was over the reminders.
 pub(super) unsafe fn wheel(hw: HWND, mut pt: POINT, delta: i16) -> bool {
-    if CAL_MINI.get() || ScreenToClient(hw, &mut pt) == 0 || pt.x < 0 || pt.x >= sc(CAL_W)
-        || pt.y < sc(CAL_H) || pt.y >= sc(NOTE_Y - 2) {
+    let (w, top, end) = if day::on() { day::plan().events_area() } else { (CAL_W, CAL_H, NOTE_Y - 2) };
+    if CAL_MINI.get() || ScreenToClient(hw, &mut pt) == 0 || pt.x < 0 || pt.x >= sc(w)
+        || pt.y < sc(top) || pt.y >= sc(end) {
         return false;
     }
     let mut acc = WHEEL.get();
