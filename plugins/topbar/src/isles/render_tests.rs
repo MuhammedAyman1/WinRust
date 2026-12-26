@@ -27,11 +27,15 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
         BTNS.set((0..4).map(|_| button()).collect());
         opt_vals()[Opt::MemWidget as usize].store(1, Relaxed);
         widgets::poll();
-        for (style, scale) in [(Style::Smooth, 1.0f32), (Style::SmoothLight, 1.5)] {
+        // the last screen is too narrow for the bar, whatever the clock's digits take: its buttons are squeezed
+        for (style, scale, screen) in [(Style::Smooth, 1.0f32, 1920), (Style::SmoothLight, 1.5, 1920), (Style::SmoothLight, 1.5, 1024)] {
+            crate::barmon::set_test_screen(screen, 1080);
             set_own_style(OwnStyle::Fixed(style));
             SCALE.set(scale);
             SCALE_BITS.store(scale.to_bits(), Relaxed);
             let (w, h) = (bar_x_w().1, bar_h());
+            let squeezed = fit_content_w().unwrap() > w;
+            assert_eq!((squeezed, w == screen), (screen == 1024, screen == 1024), "{style:?}: {w} px on a screen of {screen}");
             let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, class.as_ptr(), null(), WS_POPUP, 0, 0, w, h, null_mut(), null_mut(), hi, null());
             assert!(!hwnd.is_null());
             crate::paint::paint(hwnd);
@@ -47,7 +51,9 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
                 assert!(alpha(a, sc(MARGIN)) < 40, "{style:?}: the corner of {a}..{b} is clear");
             }
             for gap in row.windows(2) {
-                assert_eq!(gap[1].0 - gap[0].1, sc(GAP), "{style:?}: {row:?}");
+                // squeezed buttons are whole pixels: what the division leaves, less than one for each, stays in the gaps
+                let spare = gap[1].0 - gap[0].1 - sc(GAP);
+                assert!((0..if squeezed { primary_n() as i32 } else { 1 }).contains(&spare), "{style:?} on {screen}: {row:?}");
                 let mid = (gap[0].1 + gap[1].0) / 2;
                 assert!((0..h).all(|y| alpha(mid, y) < 100), "{style:?}: only shadow between two islands");
             }
