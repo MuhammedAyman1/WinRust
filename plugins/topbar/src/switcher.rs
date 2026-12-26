@@ -4,6 +4,8 @@
 use super::*;
 
 mod load; // the cards' icons and previews, one at a time
+mod rows; // a row up or down
+pub(super) use rows::alt_row;
 
 thread_local! {
     pub(super) static SWWND: Cell<HWND> = const { Cell::new(null_mut()) }; // the Alt+Tab switcher
