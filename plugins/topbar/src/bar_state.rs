@@ -65,7 +65,7 @@ pub(crate) const CLOCK_MIN: i32 = 72; // a short date ("1/1/2026") must not make
 pub(crate) const SYS_GRP: i32 = -11; // hover key of the one pill around wifi + volume + battery (they open the same panel)
 pub(crate) const START_CHANGED: u32 = WM_APP + 22;
 pub(crate) const WIN_START: u32 = WM_APP + 10; // posted by the keyboard hook: Win key pressed alone
-pub(crate) const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards; 2, 3 = a row down, up: touchpad)
+pub(crate) const ALT_TAB: u32 = WM_APP + 11; // posted by the keyboard hook: Alt+Tab (wp 1 = Shift held: backwards; from 2 on to another row: touchpad, gesture::Way)
 pub(crate) const WIN_TAB: u32 = WM_APP + 90; // posted by the keyboard hook: Win+Tab without Explorer (#1424)
 pub(crate) const ALT_UP: u32 = WM_APP + 12; // posted by the keyboard hook: Alt released while switching (wp 1 = Esc: cancel)
 pub(crate) static SWITCHING: AtomicBool = AtomicBool::new(false); // Alt+Tab switcher open (the hook thread reads it)

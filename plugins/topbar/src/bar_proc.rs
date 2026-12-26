@@ -119,7 +119,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         ALT_TAB => {
             dim::wake(hwnd);
-            if wp >= 2 { switcher::alt_row(wp == 3) } else { alt_tab(wp == 1) }
+            if wp >= 2 { switcher::alt_row(wp) } else { alt_tab(wp == 1) }
         }
         WIN_TAB => {
             toggle_task_grid();

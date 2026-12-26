@@ -2,7 +2,6 @@
 
 use super::*;
 use gesture::{Act, Tracker};
-use swipes::Dir;
 use ptp::{Axis, Frames};
 use windows_sys::Win32::Devices::HumanInterfaceDevice::{
     HIDP_CAPS, HIDP_STATUS_SUCCESS, HIDP_VALUE_CAPS, HidP_GetCaps, HidP_GetUsageValue, HidP_GetUsages, HidP_GetValueCaps, HidP_Input,
@@ -214,10 +213,9 @@ unsafe fn act(a: Act) {
                 PostMessageW(bar, ALT_TAB, back as usize, 0);
             }
         }
-        Act::Step(dir) => {
+        Act::Step(way) => {
             if swipe_switching() {
-                let to = match dir { Dir::Right => 0, Dir::Left => 1, Dir::Down => 2, Dir::Up => 3 };
-                PostMessageW(bar, ALT_TAB, to, 0);
+                PostMessageW(bar, ALT_TAB, way.wp(), 0);
             }
         }
         Act::Commit | Act::Cancel => {
