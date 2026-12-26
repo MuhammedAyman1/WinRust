@@ -37,7 +37,7 @@ fn letter_bucket(name: &str) -> String {
 
 // Keep the six columns aligned with Pinned and the optional All grid, even for one shortcut.
 fn recent_column(w: i32, idx: usize) -> (i32, i32) {
-    if soft::on() { return if idx % 2 == 0 { (12, w / 2 - 4) } else { (w / 2 + 4, w - 12) }; }
+    if soft::on() { return if idx.is_multiple_of(2) { (12, w / 2 - 4) } else { (w / 2 + 4, w - 12) }; }
     let pad = (w / 4).clamp(0, 12);
     let span = (w - 2 * pad).max(0);
     let edge = |i| pad + span * i as i32 / GRID_COLS as i32;
