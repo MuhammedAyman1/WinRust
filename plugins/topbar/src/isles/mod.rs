@@ -4,9 +4,10 @@
 //! The look follows the bar of github.com/fursonek/smooth. That program is GPL and WinRust is not, so it was made from
 //! its pictures and description alone: no line of its code is here.
 //!
-//! From the left: one island for each widget, one for the system icons and the clock, one for Start and the app buttons,
-//! and a last one for the tray icons and the tools (search, Task View, the gear, the power buttons). The gaps between
-//! them are clear pixels, so a click there reaches the window behind the bar.
+//! The widgets stand at the left end of the screen, one island each. Start and the app buttons are in its middle. At the
+//! right end is the island of the system icons and the clock, and before it the one of the tray icons and the tools
+//! (search, Task View, the gear, the power buttons). The gaps between them are clear pixels, so a click there reaches the
+//! window behind the bar.
 use super::*;
 
 mod glass;
@@ -58,24 +59,25 @@ pub(crate) struct Groups {
     pub(crate) power: (i32, i32),
 }
 
-/// Places the groups between `start` and `end`, the outer ends of the first and the last island: the widgets, the status
-/// and the buttons from the left, the tray and the tools at the right. An empty group takes no island.
+/// Places the groups between `start` and `end`, the outer ends of the first and the last island: the widgets from the left,
+/// the status and before it the tray and the tools from the right. The buttons get what is left between them. An empty
+/// group takes no island.
 pub(crate) fn groups(start: i32, end: i32, a: Air, s: Sizes) -> Groups {
     let wid = if s.wid > 0 { (start - a.gap, start - a.gap + s.wid) } else { (start, start) };
     let small = |x: i32, y: i32| if x > 0 && y > 0 { a.small } else { 0 };
     let status = s.sys + s.clock > 0;
-    let x = wid.1 + if status { a.pad } else { 0 };
-    let sys = (x, x + s.sys);
-    let x = sys.1 + small(s.sys, s.clock);
-    let clock = (x, x + s.clock);
-    let row_start = clock.1 + if status { a.pad + a.gap } else { 0 } + a.pad;
-    let last = s.tray + s.tools > 0;
-    let x = end - if last { a.pad } else { 0 };
+    let x = end - if status { a.pad } else { 0 };
+    let clock = (x - s.clock, x);
+    let x = clock.0 - small(s.sys, s.clock);
+    let sys = (x - s.sys, x);
+    let x = sys.0 - if status { a.pad + a.gap } else { 0 };
+    let tools = s.tray + s.tools > 0;
+    let x = x - if tools { a.pad } else { 0 };
     let power = (x - s.tools, x);
     let x = power.0 - small(s.tray, s.tools);
     let apps = (x - s.tray, x);
-    let row_end = apps.0 - if last { a.pad + a.gap } else { 0 } - a.pad;
-    Groups { wid, sys, clock, row: (row_start, row_end), apps, power }
+    let row_end = apps.0 - if tools { a.pad + a.gap } else { 0 } - a.pad;
+    Groups { wid, sys, clock, row: (wid.1 + a.pad, row_end), apps, power }
 }
 
 /// The groups on a bar `w` px long, as they are now.
@@ -99,16 +101,27 @@ pub(crate) fn spans(l: &Layout) -> Vec<(i32, i32)> {
     if argus::width() > 0 {
         v.push((l.wid.1 - argus::width(), l.wid.1 - sc(6)));
     }
-    if l.clock.1 > l.sys.0 {
-        v.push((l.sys.0 - pad, l.clock.1 + pad));
-    }
     let n = primary_n() as i32;
-    let right = if n > 1 { l.btn_pos(n - 1) + l.btn_width(n - 1) } else { l.start_x + l.bw };
-    v.push((l.start_x - pad, right + pad));
+    let start = (l.start_x, l.start_x + l.bw);
+    let apps = (n > 1).then(|| (l.btn_pos(1), l.btn_pos(n - 1) + l.btn_width(n - 1)));
+    v.extend(row_islands(start, apps, pad, sc(GAP)));
     if l.power.1 > l.apps.0 {
         v.push((l.apps.0 - pad, l.power.1 + pad));
     }
+    if l.clock.1 > l.sys.0 {
+        v.push((l.sys.0 - pad, l.clock.1 + pad));
+    }
     v
+}
+
+/// The island of Start and the app buttons (each as left and right end); two of them where Start stays at the left and
+/// the buttons in the middle leave room for a gap.
+fn row_islands(start: (i32, i32), apps: Option<(i32, i32)>, pad: i32, gap: i32) -> Vec<(i32, i32)> {
+    let around = |r: (i32, i32)| (r.0 - pad, r.1 + pad);
+    match (around(start), apps.map(around)) {
+        (s, Some(a)) if s.1 + gap <= a.0 => vec![s, a],
+        (s, a) => vec![(s.0, a.map_or(s.1, |a| a.1))],
+    }
 }
 
 /// What stands at `x` outside the row of buttons, None inside it. The gaps between the islands belong to nothing.
@@ -202,22 +215,30 @@ mod tests {
     fn every_group_stands_on_its_own_island() {
         let g = groups(4, 1000, AIR, ALL);
         assert_eq!(g.wid, (-4, 152), "the first widget starts at the bar's end: its gap lies outside");
-        assert_eq!((g.sys, g.clock), ((162, 252), (256, 356)));
-        assert_eq!((g.apps, g.power), ((850, 922), (926, 990)));
-        assert_eq!(g.row, (384, 822), "pad, gap and pad lie between the buttons and what is on the next island");
+        assert_eq!((g.sys, g.clock), ((796, 886), (890, 990)), "the status is the last island");
+        assert_eq!((g.apps, g.power), ((628, 700), (704, 768)));
+        assert_eq!(g.row, (162, 600), "pad, gap and pad lie between the buttons and what is on the next island");
     }
 
     #[test]
     fn a_hidden_group_leaves_no_hole() {
         let g = groups(4, 1000, AIR, Sizes { wid: 0, tools: 0, tray: 0, ..ALL });
-        assert_eq!((g.sys, g.clock, g.row), ((14, 104), (108, 208), (236, 990)));
+        assert_eq!((g.sys, g.clock, g.row), ((796, 886), (890, 990), (14, 768)));
         let bare = Sizes { clock: 0, tools: 0, sys: 0, wid: 0, tray: 0 };
         assert_eq!(groups(4, 1000, AIR, bare).row, (14, 990), "only the buttons: their island is the bar");
         let clock = groups(4, 1000, AIR, Sizes { clock: 100, ..bare });
-        assert_eq!((clock.sys, clock.clock), ((14, 14), (14, 114)));
+        assert_eq!((clock.sys, clock.clock), ((890, 890), (890, 990)));
         let tray = groups(4, 1000, AIR, Sizes { tray: 72, ..bare });
         assert_eq!((tray.apps, tray.power, tray.row.1), ((918, 990), (990, 990), 890));
         assert_eq!(groups(4, 1000, AIR, Sizes { wid: 156, ..bare }).row.0, 162, "a widget, its gap, and the buttons' own air");
+    }
+
+    #[test]
+    fn start_kept_at_the_left_has_an_island_of_its_own() {
+        assert_eq!(row_islands((100, 140), Some((144, 400)), 10, 8), [(90, 410)], "beside the apps it shares theirs");
+        assert_eq!(row_islands((100, 140), Some((168, 400)), 10, 8), [(90, 150), (158, 410)]);
+        assert_eq!(row_islands((100, 140), Some((167, 400)), 10, 8), [(90, 410)], "no room for a gap");
+        assert_eq!(row_islands((100, 140), None, 10, 8), [(90, 150)]);
     }
 
     #[test]

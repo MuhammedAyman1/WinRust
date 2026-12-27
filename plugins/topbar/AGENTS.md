@@ -53,7 +53,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `hist/` | Win+V without Explorer (#171): the bar listens to the clipboard and keeps the last texts and images copied (`mod.rs`, `clipboard.rs`, `draw.rs`, `layout.rs`, `pack.rs` (images packed without loss, their previews), `panel.rs`, `rows.rs` (the list in the day panel), `store.rs`, `wnd.rs`, `hist_tests.rs`). |
 | `icon_contrast.rs` | readable variants of tray and app icons |
 | `island/` | the Dynamic Island (`mod.rs`, `draw.rs`, `feed.rs`, `gfx.rs`, `layout.rs`, `tick.rs`, `wnd.rs`): a pill (or a notch hanging from the top edge) in the middle of the top of the primary screen |
-| `isles/` | the Smooth styles' bar: a row of separate rounded islands: widgets, status and clock, Start and the apps, the tray and the tools. Where they are (`mod.rs`, pure sums) and their pixels with an alpha of their own (`glass.rs`). The widgets' part is `widgets/isle.rs`. |
+| `isles/` | the Smooth styles' bar: a row of separate rounded islands: the widgets at the left end of the screen, Start and the apps in its middle, the tray and the tools and then the status and the clock at the right end. Where they are (`mod.rs`, pure sums) and their pixels with an alpha of their own (`glass.rs`). The widgets' part is `widgets/isle.rs`. |
 | `lang.rs` | the keyboard layout button |
 | `launch.rs` | starting our other programs and media keys. |
 | `layout_state.rs` | layout structs, drag/slide state, shell hook helpers, and attention blink state. |

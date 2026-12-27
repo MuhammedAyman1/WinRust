@@ -27,15 +27,17 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
         BTNS.set((0..4).map(|_| button()).collect());
         opt_vals()[Opt::MemWidget as usize].store(1, Relaxed);
         widgets::poll();
-        // the last screen is too narrow for the bar, whatever the clock's digits take: its buttons are squeezed
-        for (style, scale, screen) in [(Style::Smooth, 1.0f32, 1920), (Style::SmoothLight, 1.5, 1920), (Style::SmoothLight, 1.5, 1024)] {
+        // the third screen is too narrow for the bar, whatever the clock's digits take: its buttons are squeezed; the last
+        // bar is only as long as what is on it
+        for (style, scale, screen, hugs) in [(Style::Smooth, 1.0f32, 1920, false), (Style::SmoothLight, 1.5, 1920, false), (Style::SmoothLight, 1.5, 1024, false), (Style::Smooth, 1.0, 1920, true)] {
+            opt_vals()[Opt::FitContent as usize].store(u32::from(hugs), Relaxed);
             crate::barmon::set_test_screen(screen, 1080);
             set_own_style(OwnStyle::Fixed(style));
             SCALE.set(scale);
             SCALE_BITS.store(scale.to_bits(), Relaxed);
             let (w, h) = (bar_x_w().1, bar_h());
             let squeezed = fit_content_w().unwrap() > w;
-            assert_eq!((squeezed, w == screen), (screen == 1024, screen == 1024), "{style:?}: {w} px on a screen of {screen}");
+            assert_eq!((squeezed, w == screen - 2 * dock_gap()), (screen == 1024, !hugs), "{style:?}: {w} px on a screen of {screen}");
             let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, class.as_ptr(), null(), WS_POPUP, 0, 0, w, h, null_mut(), null_mut(), hi, null());
             assert!(!hwnd.is_null());
             crate::paint::paint(hwnd);
@@ -46,6 +48,9 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             let at = |x| crate::buttons::hit(hwnd, x, h / 2);
             assert_eq!([at(island.0), at(island.1 - 1), at(island.1), at(island.0 - 1)], [RAM_METER, RAM_METER, NONE, NONE], "{style:?}");
             assert_eq!(tip_cx(&l, RAM_METER) - bar_x_w().0, (island.0 + island.1) / 2);
+            // what stands right of the buttons answers where it is painted, and the gaps on both sides of them are no button
+            assert_eq!([at(l.start_x), at(l.power.0), at(l.clock.0), at(l.clock.1 - 1)], [0, power_keys()[0], CLOCK, CLOCK], "{style:?}");
+            assert_eq!([at(island.1 + sc(GAP) / 2), at(l.apps.0 - sc(PAD) - sc(GAP) / 2), at(l.sys.0 - sc(PAD) - sc(GAP) / 2), at(w - 1)], [NONE; 4], "{style:?}");
             HOT.set(RAM_METER);
             for _ in 0..8 {
                 crate::paint::paint(hwnd);
@@ -58,8 +63,13 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             assert!(changed.iter().all(|&(x, y)| x >= island.0 && x < island.1 && alpha(x, y) >= body(style.light())), "{style:?}: past the island's round ends");
             DestroyWindow(hwnd);
             let row = spans(&l);
-            assert_eq!(row.len(), 4, "{style:?}: the memory widget, the status, the buttons, the tools: {row:?}");
+            assert_eq!(row.len(), 4, "{style:?}: the memory widget, the buttons, the tools, the status: {row:?}");
             assert_eq!((row[0].0, row[3].1), (sc(MARGIN), w - sc(MARGIN)), "{style:?}: they fill the bar");
+            assert_eq!((row[1].0, row[2].1, row[3].1), (l.start_x - sc(PAD), l.power.1 + sc(PAD), l.clock.1 + sc(PAD)), "{style:?}: the clock is the last");
+            if !squeezed && !hugs {
+                assert!((row[1].0 + row[1].1 - w).abs() <= 1, "{style:?}: the buttons are in the middle of the screen: {row:?} of {w}");
+                assert!((row[0].1 + sc(MARGIN + 60)..row[1].0 - sc(MARGIN + 60)).all(|x| alpha(x, h / 2) == 0), "{style:?}: nothing beside them");
+            }
             for &(a, b) in &row {
                 assert!((a + sc(20)..b - sc(20)).all(|x| alpha(x, sc(MARGIN) + 3) >= body(style.light())), "{style:?}: {a}..{b} is solid");
                 assert_eq!(alpha(a, sc(MARGIN)), alpha(b - 1, sc(MARGIN)), "{style:?}: both ends are round");
@@ -68,7 +78,8 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             for gap in row.windows(2) {
                 // squeezed buttons are whole pixels: what the division leaves, less than one for each, stays in the gaps
                 let spare = gap[1].0 - gap[0].1 - sc(GAP);
-                assert!((0..if squeezed { primary_n() as i32 } else { 1 }).contains(&spare), "{style:?} on {screen}: {row:?}");
+                let most = if squeezed { primary_n() as i32 } else if hugs || gap[1] == row[3] { 1 } else { w };
+                assert!((0..most).contains(&spare), "{style:?} on {screen}: {row:?}");
                 let mid = (gap[0].1 + gap[1].0) / 2;
                 assert!((0..h).all(|y| alpha(mid, y) < 100), "{style:?}: only shadow between two islands");
             }

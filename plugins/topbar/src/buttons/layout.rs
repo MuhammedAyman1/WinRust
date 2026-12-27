@@ -45,7 +45,6 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
         None => (clock, power, sys, wid, apps, showdesk_x),
     };
     let (row_pad, row_end) = isle.as_ref().map_or((sc(GEAR_X.0), apps.0 - sc(8)), |g| g.row); // where the buttons may be
-    let middle = isle.as_ref().map_or(w, |g| g.row.0 + g.row.1);
     let sl = i18n::style::start_left();
     let btns_len = primary_n() as i32;
     let lead = lead_keys().len() as i32;
@@ -69,7 +68,7 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
         let gaps = (compact_n + labeled_n - 1).max(0) * gap;
         let row_w = compact_n * bw + labeled_n * lw + gaps;
         let right_limit = right_edge - row_w;
-        let centered = (middle - row_w) / 2;
+        let centered = (w - row_w) / 2;
         let x0 = if i18n::style::align_left() { left_min } else { centered }.min(right_limit).max(left_min);
         let edge = x0 == left_min && isle.is_none();
         let start_x = if sl { start_left_x } else { x0 + if opt(Opt::StartFirst) != 0 { 0 } else { lead * (bw + gap) } };
@@ -106,7 +105,7 @@ pub(crate) fn layout_with_inset(w: i32, inset: i32) -> Layout {
     let right_limit = (row_end - group_w).max(left_min);
     let start_left_x = if sl { row_pad } else { 0 };
     let gear_x = if sl { row_pad + bw + gap } else { row_pad };
-    let x0 = if i18n::style::align_left() { left_min } else { ((middle - group_w) / 2).clamp(left_min, right_limit) };
+    let x0 = if i18n::style::align_left() { left_min } else { ((w - group_w) / 2).clamp(left_min, right_limit) };
     let start_x = if sl { start_left_x } else { x0 + if opt(Opt::StartFirst) != 0 { 0 } else { lead * (bw + gap) } };
     Layout { lead, gear_x, start_x, x0, bw, gap, power, apps, sys, wid, clock, showdesk_x, btn_x: Vec::new(), btn_w: Vec::new(), edge: x0 == left_min && isle.is_none() }
 }

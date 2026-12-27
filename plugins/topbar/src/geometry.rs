@@ -74,6 +74,9 @@ pub(super) unsafe fn bar_x_w() -> (i32, i32) {
     if mac_dock() {
         let w = mac::width();
         (left + (cx - w) / 2, w)
+    } else if isles::on() && opt(Opt::FitContent) == 0 {
+        // the first and the last island stand at the ends of the screen, with the same air beside them as below
+        (left + dock_gap(), cx - 2 * dock_gap())
     } else if dock() {
         let default_w = (cx * 3 / 5).max(sc(720));
         let w = fit::dock_width(cx, default_w, fit_content_w(), sc(720), sc(240));

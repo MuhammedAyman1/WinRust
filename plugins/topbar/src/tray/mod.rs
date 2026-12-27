@@ -161,9 +161,7 @@ pub(crate) unsafe fn sync_host() {
         }
     }
     let l = layout(if vert() { c.bottom } else { c.right });
-    let start = argus::tray_start(l.apps.0, l.sys.0);
-    let end = if isles::on() && start == l.apps.0 { l.power.1 } else { l.clock.1 }; // the tray's island is the last one
-    let n = notify_rect((start, end), c, vert());
+    let n = notify_rect((argus::tray_start(l.apps.0, l.sys.0), l.clock.1), c, vert());
     SetWindowPos(NOTIFY.get(), null_mut(), n.left, n.top, n.right - n.left, n.bottom - n.top, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
