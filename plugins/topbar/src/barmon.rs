@@ -78,6 +78,12 @@ pub(crate) fn rect() -> [i32; 4] {
     }
 }
 
+/// A test's own screen: the one of the computer that runs it says nothing about the bar.
+#[cfg(test)]
+pub(crate) fn set_test_screen(w: i32, h: i32) {
+    MON.set([0, 0, w, h]);
+}
+
 pub(crate) fn left() -> i32 {
     rect()[0]
 }

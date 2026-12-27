@@ -77,6 +77,7 @@ mod grouping; // which windows share one taskbar button
 mod discord; // Discord's unread count from its window title
 mod geometry;
 mod options;
+mod start_opts;
 mod popups;
 mod outside_click;
 mod switcher;
@@ -95,6 +96,7 @@ mod fullscreen;
 mod activate;
 mod attention;
 mod paint;
+mod isles; // the Smooth styles' islands: where they are and how they look
 mod progress; // an app's progress on its button
 mod events;
 mod clock;
@@ -123,6 +125,7 @@ mod start_program; // the program Start opens instead of ours
 mod main_tests;
 use geometry::*;
 pub(crate) use options::*;
+pub(crate) use start_opts::*;
 use popups::*;
 use switcher::*;
 use taskbar::*;

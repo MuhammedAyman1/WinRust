@@ -119,7 +119,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         ALT_TAB => {
             dim::wake(hwnd);
-            alt_tab(wp == 1);
+            if wp >= 2 { switcher::alt_row(wp) } else { alt_tab(wp == 1) }
         }
         WIN_TAB => {
             toggle_task_grid();
@@ -248,7 +248,7 @@ pub(super) unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, l
         }
         WM_WTSSESSION_CHANGE => session_changed(hwnd, wp as u32),
         WM_DESTROY => {
-            tiler::close(); dim::shutdown(hwnd); // the tiled windows go back where they were
+            tiler::close(); dim::shutdown(hwnd); outside_click::shutdown(); // the tiled windows go back where they were
             lang::stop();
             drop_target::uninstall(hwnd);
             let mut ab: APPBARDATA = zeroed();

@@ -15,7 +15,7 @@ pub(in crate::fly) fn max_scroll_y(content_h: i32) -> i32 {
 }
 
 pub(super) fn all_grid() -> bool {
-    crate::opt(crate::Opt::StartGrid) != 0 && QUERY.with_borrow(|q| q.is_empty())
+    crate::start_tiles() && QUERY.with_borrow(|q| q.is_empty())
 }
 
 pub(in crate::fly) fn visible_pin_count(query_empty: bool) -> usize {
@@ -37,6 +37,7 @@ fn letter_bucket(name: &str) -> String {
 
 // Keep the six columns aligned with Pinned and the optional All grid, even for one shortcut.
 fn recent_column(w: i32, idx: usize) -> (i32, i32) {
+    if soft::on() { return if idx.is_multiple_of(2) { (12, w / 2 - 4) } else { (w / 2 + 4, w - 12) }; }
     let pad = (w / 4).clamp(0, 12);
     let span = (w - 2 * pad).max(0);
     let edge = |i| pad + span * i as i32 / GRID_COLS as i32;
@@ -103,7 +104,12 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
         });
         y += START_HEADER_H;
         for idx in 0..recent_count {
-            let (left, right, height) = if horizontal_recent {
+            let (left, right, height) = if horizontal_recent && soft::on() { // two columns of names
+                let (left, right) = recent_column(w, idx);
+                nodes.push(StartNode::AppRow { idx, left, top: y, right, bottom: y + LIST_H, tile: false });
+                if idx % 2 == 1 || idx + 1 == recent_count { y += LIST_H; }
+                continue;
+            } else if horizontal_recent {
                 let (left, right) = recent_column(w, idx);
                 (left, right, RECENT_H)
             } else {
@@ -114,7 +120,7 @@ pub(in crate::fly) fn start_layout(w: i32) -> StartLayout {
                 y += height;
             }
         }
-        if horizontal_recent {
+        if horizontal_recent && !soft::on() {
             y += RECENT_H;
         }
         y += SECTION_GAP;

@@ -73,7 +73,7 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
             Link::Cable => t!("Интернет по кабелю", "Internet over a cable", ar: "الإنترنت عبر كبل", ja: "有線のインターネット", pt: "Internet por cabo", zh: "有线网络", es: "Internet por cable", de: "Internet über Kabel", fr: "Internet par câble", tr: "Kablolu internet", tw: "有線網路", uk: "Інтернет через кабель").into(),
             Link::Offline => t!("Нет подключения к сети", "Not connected", ar: "غير متصل", ja: "未接続", pt: "Não conectado", zh: "未连接", es: "No conectado", de: "Nicht verbunden", fr: "Non connecté", tr: "Bağlı değil", tw: "未連線", uk: "Немає підключення до мережі").into(),
         },
-        CPU_METER => widgets::cpu_tip(),
+        CPU_METER | RAM_METER => widgets::meter_tip(h),
         VOL_I => vol_tip(),
         DEV_I => crate::devbat::list().iter().map(|d| format!("{} {}%", d.name, d.pct)).collect::<Vec<_>>().join("  ·  "),
         BAT_I => match BAT.get() {
@@ -93,7 +93,7 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
                 }).unwrap_or_default()),
             }
         }
-        _ => String::new(),
+        _ => isles::music::tip(h),
     }
 }
 

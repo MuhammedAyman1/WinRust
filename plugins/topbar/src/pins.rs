@@ -10,7 +10,7 @@ mod args;
 pub(crate) use args::proc_args;
 mod load;
 mod store;
-pub(crate) use store::{pin_store_app, store_window_id};
+pub(crate) use store::{hosted_app, pin_store_app};
 pub(crate) use load::{key_line, load_pins};
 use load::{unpinned_file, real_dir};
 #[cfg(test)]

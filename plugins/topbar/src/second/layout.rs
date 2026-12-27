@@ -76,7 +76,7 @@ const BTN_GAP: i32 = 2; // gap between buttons, logical px
 pub(super) fn clock_w() -> i32 {
     // Measure under at_monitor's scale (kept until a font, the scale or a text changes). The paint rectangle also leaves
     // a 6 px outer inset.
-    super::clock_width::clock_cell() + sc(6)
+    super::clock_width::clock_cell() + crate::isles::end_air()
 }
 
 pub(super) const CHEV: i32 = -20; // chooses the tray icons of this monitor
@@ -281,7 +281,7 @@ pub(super) unsafe fn hit(w: HWND, pos: i32) -> i32 {
     let axis = if vert() { r.bottom } else { r.right };
     let (side, _) = right(w);
     if let Some(h) = side.hit(axis, pos) {
-        return h;
+        return if h == NONE && side.widgets_w > 0 { crate::widgets::clean::hit(side.widgets_x(axis), pos) } else { h };
     }
     let list = shown(w);
     classify(&side, axis, pos, &slots(axis, &list, side.width()), &list)

@@ -10,21 +10,42 @@ use windows_sys::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery}
 const BTN: usize = 540;
 const MAX_BTNS: usize = 7; // the taskbar shows no more than seven thumbnail-toolbar buttons
 const THB_ICON: u32 = 2;
+const THB_TOOLTIP: u32 = 4;
 const THB_FLAGS: u32 = 8;
 const THBF_DISABLED: u32 = 1;
 const THBF_HIDDEN: u32 = 8;
 const THBN_CLICKED: u32 = 0x1800;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct TbButton {
     pub(crate) id: u32,
-    pub(crate) icon: isize, // the app's HICON: a GDI handle of the session, valid here and never destroyed by us; 0 = not given
+    pub(crate) icon: isize, // an HICON, 0 = not given: the app's as it comes, our copy (`kept`) once it is registered
     pub(crate) flags: Option<u32>, // THBF_*; None = not given
+    pub(crate) tip: Option<String>, // None = not given
+    pub(crate) kept: Option<std::rc::Rc<Kept>>,
+}
+
+/// Our copy of a button's icon. The app may destroy its own as soon as the call returns (Electron does), as Explorer keeps
+/// a copy too: with the app's handle such buttons were an empty strip.
+pub(crate) struct Kept(isize);
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        unsafe { DestroyIcon(self.0 as HICON) };
+    }
 }
 
 impl TbButton {
     pub(super) fn enabled(&self) -> bool {
         self.flags.unwrap_or(0) & THBF_DISABLED == 0
+    }
+
+    /// While the app waits for the answer its icon is certainly there.
+    unsafe fn keep_icon(&mut self) {
+        if self.icon != 0 {
+            self.icon = CopyIcon(self.icon as HICON) as isize;
+            self.kept = (self.icon != 0).then(|| std::rc::Rc::new(Kept(self.icon)));
+        }
     }
 }
 
@@ -46,7 +67,11 @@ pub(crate) fn parse_buttons(b: &[u8]) -> Vec<TbButton> {
             let word = |k: usize| u32::from_le_bytes(btn[k..k + 4].try_into().unwrap());
             let icon = if word(0) & THB_ICON != 0 { word(12) as isize } else { 0 };
             let flags = (word(0) & THB_FLAGS != 0).then(|| word(536));
-            (icon != 0 || flags.is_some()).then(|| TbButton { id: word(4), icon, flags })
+            let tip = (word(0) & THB_TOOLTIP != 0).then(|| {
+                let text: Vec<u16> = btn[16..536].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|&c| c != 0).collect();
+                String::from_utf16_lossy(&text)
+            });
+            (icon != 0 || flags.is_some()).then(|| TbButton { id: word(4), icon, flags, tip, kept: None })
         })
         .collect()
 }
@@ -55,7 +80,10 @@ pub(crate) fn parse_buttons(b: &[u8]) -> Vec<TbButton> {
 fn merge(have: &mut Vec<TbButton>, got: Vec<TbButton>) {
     for b in got {
         match have.iter_mut().find(|x| x.id == b.id) {
-            Some(x) => *x = TbButton { id: b.id, icon: if b.icon != 0 { b.icon } else { x.icon }, flags: b.flags.or(x.flags) },
+            Some(x) => {
+                if b.icon != 0 { (x.icon, x.kept) = (b.icon, b.kept); }
+                (x.flags, x.tip) = (b.flags.or(x.flags), b.tip.or(x.tip.take()));
+            }
             None => have.push(b),
         }
     }
@@ -86,7 +114,8 @@ pub(crate) unsafe fn receive(wp: HWND, lp: LPARAM, add: bool) {
     }
     let mut pid = 0u32;
     GetWindowThreadProcessId(wp, &mut pid);
-    let got = if pid == 0 { Vec::new() } else { read_shared(lp, pid) };
+    let mut got = if pid == 0 { Vec::new() } else { read_shared(lp, pid) };
+    got.iter_mut().for_each(|b| b.keep_icon());
     let key = wp as isize;
     TB.with_borrow_mut(|all| {
         if let Some(slot) = all.iter_mut().find(|(h, _)| *h == key) {
@@ -100,6 +129,7 @@ pub(crate) unsafe fn receive(wp: HWND, lp: LPARAM, add: bool) {
         }
         all.retain(|(_, b)| !b.is_empty());
     });
+    crate::quick::by_buttons::hear(key, &buttons_of(wp));
     let pv = super::preview_state::PVWND.get(); // a preview already up takes the new buttons
     if !pv.is_null() && IsWindowVisible(pv) != 0 {
         PostMessageW(pv, super::PV_MEDIA_REFRESH, 0, 0);

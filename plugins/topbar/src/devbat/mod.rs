@@ -50,6 +50,26 @@ struct BtNode {
     cod: u32,
 }
 
+/// From this age on, in FILETIME's 100 ns, a level is an old one: an hour.
+const OLD: u64 = 3600 * 10_000_000;
+
+impl BtNode {
+    fn old(&self, now: u64) -> bool {
+        self.updated != 0 && now.saturating_sub(self.updated) > OLD
+    }
+}
+
+/// The time now as a FILETIME.
+fn now() -> u64 {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    unix.as_nanos() as u64 / 100 + 116_444_736_000_000_000 // 1601 to 1970
+}
+
+#[cfg(test)]
+pub(crate) fn set_test(devs: Vec<Dev>) {
+    *DEVS.lock().unwrap() = devs;
+}
+
 /// The devices last seen with a battery level, in a stable order.
 pub(crate) fn list() -> Vec<Dev> {
     DEVS.lock().map(|d| d.clone()).unwrap_or_default()
@@ -123,7 +143,7 @@ unsafe fn bluetooth() -> Vec<Dev> {
         }
         SetupDiDestroyDeviceInfoList(set);
     }
-    resolve_bt_nodes(&nodes)
+    resolve_bt_nodes(&nodes, now())
 }
 
 /// Strips profile suffixes Windows appends to child service nodes (e.g. "Hands-Free AG").
@@ -143,7 +163,11 @@ fn clean_bt_name(name: &str) -> String {
 /// Windows often marks `IsConnected = true` on the parent `BTHENUM\DEV_*` node while reporting
 /// `DEVPKEY_Bluetooth_Battery` on a child HFP AG node whose own `IsConnected` is `false`.
 /// Grouping by `DEVPKEY_Device_ContainerId` connects both and picks the newest battery reading.
-fn resolve_bt_nodes(nodes: &[BtNode]) -> Vec<Dev> {
+///
+/// A phone's Low Energy link comes and goes without a word on the battery, so its node can hold yesterday's level while the
+/// hands-free node has today's, often without a time: that one beats an old dated one. An old level alone still is a mouse's,
+/// which loses a percent in days, while its link is up; of a phone, or once the link is down, it says nothing.
+fn resolve_bt_nodes(nodes: &[BtNode], now: u64) -> Vec<Dev> {
     let mut groups: Vec<(Option<[u8; 16]>, Vec<&BtNode>)> = Vec::new();
     for node in nodes {
         if let Some(cid) = node.container {
@@ -160,8 +184,12 @@ fn resolve_bt_nodes(nodes: &[BtNode]) -> Vec<Dev> {
             .iter()
             .copied()
             .filter_map(|n| n.pct.map(|p| (n, p)))
-            .max_by_key(|(n, _)| (n.updated, n.connected == Some(true)));
+            .max_by_key(|(n, _)| (!n.old(now), n.updated, n.connected == Some(true)));
         let Some((bat_node, pct)) = best else { continue };
+        let phone = group.iter().any(|n| (n.cod >> 8) & 0x1f == 2); // the major class of device
+        if bat_node.old(now) && (phone || bat_node.connected == Some(false)) {
+            continue;
+        }
         // Connected if any node in the container says connected, or if no node reports connection state at all.
         let connected = group.iter().any(|n| n.connected == Some(true)) || group.iter().all(|n| n.connected.is_none());
         if !connected {
@@ -258,11 +286,34 @@ mod tests {
             // Legacy device with no container and no IsConnected property
             BtNode { container: None, name: "MX Master 3S".into(), pct: Some(85), updated: 0, connected: None, cod: 0 },
         ];
-        let devs = resolve_bt_nodes(&nodes);
+        let devs = resolve_bt_nodes(&nodes, 300);
         assert_eq!(devs, vec![
             Dev { name: "LE-Will's Beats".into(), pct: 10, glyph: "\u{E7F6}" },
             Dev { name: "MX Master 3S".into(), pct: 85, glyph: "\u{E962}" },
         ]);
+    }
+
+    #[test]
+    fn yesterdays_level_is_not_the_phones() {
+        // an iPhone as Windows shows it: 14 % on the Low Energy node, 16 hours old, its link up or down by the minute;
+        // 80 % on the hands-free node, without a time
+        let hour = 3600 * 10_000_000;
+        let now = 1000 * hour;
+        let node = |pct, updated, up, cod| BtNode { container: Some([3u8; 16]), name: "x".into(), pct, updated, connected: Some(up), cod };
+        let level = |nodes: &[BtNode]| resolve_bt_nodes(nodes, now).first().map(|d| d.pct);
+        let (phone, hands_free) = (node(None, 0, true, 0x7a020c), node(Some(80), 0, false, 0));
+        let low_energy = |ago, up| node(Some(14), now - ago, up, 0);
+        for up in [true, false] {
+            assert_eq!(level(&[phone.clone(), hands_free.clone(), low_energy(16 * hour, up)]), Some(80));
+            // a recent dated one is the better of the two: hands-free tells a phone's level in steps of 20
+            assert_eq!(level(&[phone.clone(), hands_free.clone(), low_energy(hour / 2, up)]), Some(14));
+            // nothing but the old one: no level rather than a wrong one
+            assert_eq!(level(&[phone.clone(), low_energy(16 * hour, up)]), None);
+        }
+        // a mouse that lost no percent since yesterday keeps its level while it is connected
+        assert_eq!(level(&[low_energy(16 * hour, true)]), Some(14));
+        let paired = node(None, 0, true, 0x0580);
+        assert_eq!(level(&[paired, low_energy(16 * hour, false)]), None);
     }
 
     #[test]

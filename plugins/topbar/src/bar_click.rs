@@ -70,6 +70,8 @@ pub(crate) unsafe fn click(h: i32, left: bool, mid: bool) {
         CLOCK | BELL if left => fly::toggle_click(fly::Kind::Cal), // the notifications are under the calendar
         CLOCK => clock_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), CLOCK)), // right click: date and time and notifications (#126)
         SHOWDESK if left => winrust_common::desktop::toggle(),
+        RAM_METER if left => widgets::clean::start(),
+        isles::music::NEXT..=isles::music::OPEN if left => isles::music::click(h),
         POW_R | POW_S | POW_H if left => power_click(h),
         POW_R => restart_menu(tip_cx(&bar_layout(BAR.load(Relaxed) as HWND), POW_R)),
         KEYB if left => fly::touch_keyboard(),

@@ -156,6 +156,11 @@ pub(super) unsafe fn at_monitor<R>(hwnd: HWND, f: impl FnOnce() -> R) -> R {
     out
 }
 
+/// What is drawn right now goes on another monitor's bar.
+pub(crate) fn elsewhere() -> bool {
+    DEPTH.get() > 0
+}
+
 /// The icon of a button at this monitor's own pixel size (`fallback`, the one the shared caches hold, when the scale is the
 /// main bar's anyway or the shell has none): pins by their shortcut, running apps the way the main bar finds theirs.
 pub(super) unsafe fn crisp_icon(b: &Btn, fallback: HICON) -> HICON {

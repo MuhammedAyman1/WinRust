@@ -71,8 +71,8 @@ pub(crate) const TF_KEY: i32 = -42;
 
 #[test]
 fn the_chevrons_turn_has_a_fade_of_its_own() {
-    let ids = [SEARCH, SYS_GRP, GEAR, SHOWDESK, TASKVIEW, POW_R, POW_S, KEYB, CPU_METER, POW_H, BELL, DEV_I, TRASH, TOOLS, CLOCK, LANG, WIFI_I, VOL_I, BAT_I];
-    assert!(!ids.contains(&TF_KEY));
+    let ids = [SEARCH, SYS_GRP, GEAR, SHOWDESK, TASKVIEW, POW_R, POW_S, KEYB, CPU_METER, RAM_METER, POW_H, BELL, DEV_I, TRASH, TOOLS, CLOCK, LANG, WIFI_I, VOL_I, BAT_I];
+    assert!(!ids.contains(&TF_KEY) && !ids.iter().any(|i| (isles::music::NEXT..=isles::music::OPEN).contains(i)));
 }
 
 /// A chevron of half-width `s` around (cx, cy), drawn with round line ends; `deg` 0 points up, 180 down.

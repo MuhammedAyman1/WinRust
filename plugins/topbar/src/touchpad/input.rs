@@ -213,9 +213,9 @@ unsafe fn act(a: Act) {
                 PostMessageW(bar, ALT_TAB, back as usize, 0);
             }
         }
-        Act::Step { back } => {
+        Act::Step(way) => {
             if swipe_switching() {
-                PostMessageW(bar, ALT_TAB, back as usize, 0);
+                PostMessageW(bar, ALT_TAB, way.wp(), 0);
             }
         }
         Act::Commit | Act::Cancel => {

@@ -35,13 +35,15 @@ mod radios;
 mod system;
 mod night_light;
 mod media;
+pub(crate) mod by_buttons;
 mod vpn;
 
 pub use radios::{refresh, take_radio_denied, wifi_radio, bluetooth, airplane, has_wifi, has_bluetooth, has_airplane, has_hotspot, set, set_wifi};
 pub use system::{energy_saver, set_energy_saver, sticky_keys, filter_keys, set_keys, running, accessibility_on, hotspot, set_hotspot};
 pub use night_light::{NIGHT_STEPS, night_strengths, night_kelvin, set_night_kelvin, night_light, set_night_light};
+pub(crate) mod cover;
 pub use media::{Media, wall_ms, MEDIA, media, seek};
-pub(crate) use media::{preferred_session, read_media, media_matches_app};
+pub(crate) use media::{poll_media, preferred_session, read_media, media_matches_app};
 pub use vpn::{vpn_app, vpn_left_open, quit_vpn, vpn, has_vpn, vpn_connecting, toggle_vpn};
 #[cfg(test)]
 use night_light::{night_light_of, night_light_blob};

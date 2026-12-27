@@ -19,7 +19,7 @@ pub const fn rgb(r: u8, g: u8, b: u8) -> u32 {
 }
 
 /// In the order of `ALL`. Neutral, low-contrast surfaces and one restrained accent (the look of macOS / modern fintech apps).
-pub const PALS: [Pal; 13] = [
+pub const PALS: [Pal; 15] = [
     // normal: graphite with the Apple system blue
     Pal { bg: rgb(22, 22, 24), line: rgb(46, 46, 50), hover: rgb(36, 36, 40), active: rgb(44, 44, 49), accent: rgb(10, 132, 255), text: rgb(245, 245, 247), dim: rgb(142, 142, 147) },
     // terminal: green on black
@@ -46,6 +46,10 @@ pub const PALS: [Pal; 13] = [
     Pal { bg: rgb(253, 240, 245), line: rgb(243, 205, 220), hover: rgb(249, 226, 236), active: rgb(244, 212, 226), accent: rgb(214, 51, 121), text: rgb(58, 24, 40), dim: rgb(142, 92, 112) },
     // lagoon: deep sea green, a bright turquoise accent, foam-white text
     Pal { bg: rgb(6, 30, 34), line: rgb(24, 74, 80), hover: rgb(12, 48, 54), active: rgb(18, 62, 69), accent: rgb(45, 212, 191), text: rgb(226, 250, 247), dim: rgb(128, 176, 178) },
+    // smooth: ink islands with a soft violet accent
+    Pal { bg: rgb(20, 20, 28), line: rgb(52, 51, 66), hover: rgb(46, 45, 60), active: rgb(58, 56, 76), accent: rgb(143, 126, 255), text: rgb(245, 244, 250), dim: rgb(160, 158, 176) },
+    // smooth light: pale lilac islands, a deeper violet
+    Pal { bg: rgb(240, 238, 246), line: rgb(214, 211, 224), hover: rgb(226, 223, 235), active: rgb(214, 210, 228), accent: rgb(118, 88, 236), text: rgb(26, 24, 34), dim: rgb(94, 91, 108) },
 ];
 
 /// Status colours shared by every style (Apple's dark-mode system green, yellow, red).

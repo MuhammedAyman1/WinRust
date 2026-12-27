@@ -5,6 +5,10 @@ mod pages;
 use pages::*;
 mod mac;
 use mac::*;
+mod overlay;
+pub(super) use overlay::{cover, fill_alpha, fill_outline_alpha};
+mod soft;
+pub(crate) use soft::cover_art;
 pub(crate) mod win7;
 pub(crate) use win7::*;
 use super::*;
@@ -47,53 +51,6 @@ pub(super) fn lit_dim(dim: u32, text: u32) -> u32 {
 
 pub(super) fn inset(rc: RECT, d: i32) -> RECT {
     RECT { left: rc.left + d, top: rc.top + d, right: rc.right - d, bottom: rc.bottom - d }
-}
-
-/// Fills a rounded rect with a semi-transparent ARGB colour through GDI+ (used for overlays and drag highlights).
-pub(super) unsafe fn fill_alpha(dc: HDC, rc: RECT, argb: u32, rad: i32) {
-    fill_outline_alpha(dc, rc, argb, 0, 0.0, rad);
-}
-
-/// Fills and/or outlines a rounded rect with semi-transparent ARGB colours through GDI+.
-pub(super) unsafe fn fill_outline_alpha(dc: HDC, rc: RECT, fill_argb: u32, stroke_argb: u32, stroke_w: f32, rad: i32) {
-    let rad = if style().square() { 0 } else { rad };
-    let (w, h) = ((rc.right - rc.left) as f32, (rc.bottom - rc.top) as f32);
-    if w <= 0.0 || h <= 0.0 {
-        return;
-    }
-    let mut g: *mut GpGraphics = null_mut();
-    if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
-        return;
-    }
-    GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
-    GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
-    let (x, y, d) = (rc.left as f32, rc.top as f32, (rad as f32).min(w).min(h).max(1.0));
-    let mut path: *mut GpPath = null_mut();
-    if GdipCreatePath(FillModeAlternate, &mut path) != 0 || path.is_null() {
-        GdipDeleteGraphics(g);
-        return;
-    }
-    GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
-    GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
-    GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
-    GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
-    GdipClosePathFigure(path);
-    if fill_argb != 0 {
-        let mut br: *mut GpSolidFill = null_mut();
-        if GdipCreateSolidFill(fill_argb, &mut br) == 0 && !br.is_null() {
-            GdipFillPath(g, br as *mut GpBrush, path);
-            GdipDeleteBrush(br as *mut GpBrush);
-        }
-    }
-    if stroke_argb != 0 && stroke_w > 0.0 {
-        let mut pen: *mut GpPen = null_mut();
-        if GdipCreatePen1(stroke_argb, stroke_w, UnitPixel, &mut pen) == 0 && !pen.is_null() {
-            windows_sys::Win32::Graphics::GdiPlus::GdipDrawPath(g, pen, path);
-            GdipDeletePen(pen);
-        }
-    }
-    GdipDeletePath(path);
-    GdipDeleteGraphics(g);
 }
 
 // The open panel's picture and fonts, kept between its frames; released when it closes.
@@ -144,8 +101,8 @@ pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     SetBkMode(dc, TRANSPARENT as i32);
     let (face, gface) = (ui_face(), winrust_common::style::icon_face());
     let mut font = |f, px, wt| canvas.font(f, sc(if k == Kind::Cal { mz(px) } else { px }), wt);
-    let (f_txt, f_small, f_glyph, f_title, _f_big) = (font(face, 13, 400), font(face, 12, 400), font(gface, 16, 400), font(face, 15, 600), font(face, 34, 600));
-    let (f_semi, _f_head, f_gs, f_label, f_tiny) = (font(face, 13, 600), font(face, 18, 700), font(gface, 11, 400), font(face, 12, 600), font(face, 11, 400));
+    let (f_txt, f_small, f_glyph, f_title, f_big) = (font(face, 13, 400), font(face, 12, 400), font(gface, 16, 400), font(face, 15, 600), font(face, 29, 600));
+    let (f_semi, f_head, f_gs, f_label, f_tiny) = (font(face, 13, 600), font(face, 18, 600), font(gface, 11, 400), font(face, 12, 600), font(face, 11, 400));
     let of = SelectObject(dc, f_txt);
     let (w, h) = size(k);
     // hover highlight that fades; the key is the element's position (flyout keys start at 1_000_000)
@@ -155,11 +112,16 @@ pub(super) unsafe fn paint(hw: HWND, k: Kind) {
     // one pass for all the labels: each on its own cost most of a millisecond (the calendar opens its own)
     if k != Kind::Cal { winrust_common::dwrite::begin_text_frame(dc, cr.right, cr.bottom); }
     match k {
+        Kind::Quick if super::soft::on() => soft::quick(dc, h, &hot, [f_txt, f_small, f_glyph, f_gs, f_semi, f_tiny]),
         Kind::Quick if crate::mac() => mac_quick(dc, w, h, &hot, [f_txt, f_small, f_glyph, f_gs, f_semi]),
         Kind::Quick => paint_quick(dc, k, w, h, f_txt, f_small, f_glyph, f_semi, f_gs, f_tiny),
         Kind::Cal => {
             winrust_common::dwrite::begin_text_frame(dc, cr.right, cr.bottom);
-            paint_cal(dc, w, f_txt, f_small, f_glyph, f_title, f_semi, f_gs, f_label, f_tiny);
+            if super::day::on() {
+                soft::day(dc, &soft::Fonts { txt: f_txt, small: f_small, glyph: f_glyph, title: f_title, semi: f_semi, gs: f_gs, tiny: f_tiny, head: f_head, big: f_big }, &hot);
+            } else {
+                paint_cal(dc, w, f_txt, f_small, f_glyph, f_title, f_semi, f_gs, f_label, f_tiny);
+            }
             winrust_common::dwrite::finish_text_frame();
             quick_time::paint(dc, f_glyph, f_txt);
         }
@@ -269,7 +231,8 @@ unsafe fn track(dc: HDC, rc: RECT, frac: f32) {
 /// Corner radius of a panel of glass: menus are tighter, like a Mac's.
 fn glass_radius(k: Kind) -> i32 {
     match k {
-        Kind::Menu => sc(12),
+        Kind::Menu => sc(if style().islands() { 16 } else { 12 }),
+        _ if style().islands() => sc(26),
         Kind::Quick => sc(28), // rounder: what is in it is capsules and circles
         _ => sc(20),
     }

@@ -3,50 +3,16 @@
 
 use super::*;
 
-/// January..December in the UI language; Japanese and Chinese name the month by its number (see `month_title`).
-pub(super) fn month_name(m: i32) -> &'static str {
-    [
-        t!("Январь", "January", ar: "يناير", ja: "1月", pt: "Janeiro", zh: "1月", es: "Enero", de: "Januar", fr: "Janvier", tr: "Ocak", tw: "1月", uk: "Січень"),
-        t!("Февраль", "February", ar: "فبراير", ja: "2月", pt: "Fevereiro", zh: "2月", es: "Febrero", de: "Februar", fr: "Février", tr: "Şubat", tw: "2月", uk: "Лютий"),
-        t!("Март", "March", ar: "مارس", ja: "3月", pt: "Março", zh: "3月", es: "Marzo", de: "März", fr: "Mars", tr: "Mart", tw: "3月", uk: "Березень"),
-        t!("Апрель", "April", ar: "أبريل", ja: "4月", pt: "Abril", zh: "4月", es: "Abril", fr: "Avril", tr: "Nisan", tw: "4月", uk: "Квітень"),
-        t!("Май", "May", ar: "مايو", ja: "5月", pt: "Maio", zh: "5月", es: "Mayo", de: "Mai", fr: "Mai", tr: "Mayıs", tw: "5月", uk: "Травень"),
-        t!("Июнь", "June", ar: "يونيو", ja: "6月", pt: "Junho", zh: "6月", es: "Junio", de: "Juni", fr: "Juin", tr: "Haziran", tw: "6月", uk: "Червень"),
-        t!("Июль", "July", ar: "يوليو", ja: "7月", pt: "Julho", zh: "7月", es: "Julio", de: "Juli", fr: "Juillet", tr: "Temmuz", tw: "7月", uk: "Липень"),
-        t!("Август", "August", ar: "أغسطس", ja: "8月", pt: "Agosto", zh: "8月", es: "Agosto", fr: "Août", tr: "Ağustos", tw: "8月", uk: "Серпень"),
-        t!("Сентябрь", "September", ar: "سبتمبر", ja: "9月", pt: "Setembro", zh: "9月", es: "Septiembre", fr: "Septembre", tr: "Eylül", tw: "9月", uk: "Вересень"),
-        t!("Октябрь", "October", ar: "أكتوبر", ja: "10月", pt: "Outubro", zh: "10月", es: "Octubre", de: "Oktober", fr: "Octobre", tr: "Ekim", tw: "10月", uk: "Жовтень"),
-        t!("Ноябрь", "November", ar: "نوفمبر", ja: "11月", pt: "Novembro", zh: "11月", es: "Noviembre", fr: "Novembre", tr: "Kasım", tw: "11月", uk: "Листопад"),
-        t!("Декабрь", "December", ar: "ديسمبر", ja: "12月", pt: "Dezembro", zh: "12月", es: "Diciembre", de: "Dezember", fr: "Décembre", tr: "Aralık", tw: "12月", uk: "Грудень"),
-    ][(m.clamp(1, 12) - 1) as usize]
-}
-
-/// The calendar header: "Сентябрь 2026", "2026年9月".
-pub(super) fn month_title(y: i32, m: i32) -> String {
-    match winrust_common::lang!() {
-        winrust_common::Lang::Ja | winrust_common::Lang::Zh | winrust_common::Lang::ZhTw => format!("{y}年{m}月"),
-        _ => format!("{} {y}", month_name(m)),
-    }
-}
-
-/// Weekday initials of the calendar's first row, Monday first.
-pub(super) fn weekday_initials() -> [&'static str; 7] {
-    [
-        t!("Пн", "Mo", ar: "ا", ja: "月", pt: "seg", zh: "一", es: "Lu", fr: "Lu", tr: "Pt", tw: "一", uk: "Пн"),
-        t!("Вт", "Tu", ar: "ث", ja: "火", pt: "ter", zh: "二", es: "Ma", de: "Di", fr: "Ma", tr: "Sa", tw: "二", uk: "Вт"),
-        t!("Ср", "We", ar: "ر", ja: "水", pt: "qua", zh: "三", es: "Mi", de: "Mi", fr: "Me", tr: "Ça", tw: "三", uk: "Ср"),
-        t!("Чт", "Th", ar: "خ", ja: "木", pt: "qui", zh: "四", es: "Ju", de: "Do", fr: "Je", tr: "Pe", tw: "四", uk: "Чт"),
-        t!("Пт", "Fr", ar: "ج", ja: "金", pt: "sex", zh: "五", es: "Vi", fr: "Ve", tr: "Cu", tw: "五", uk: "Пт"),
-        t!("Сб", "Sa", ar: "س", ja: "土", pt: "sáb", zh: "六", es: "Sá", tr: "Ct", tw: "六", uk: "Сб"),
-        t!("Вс", "Su", ar: "أ", ja: "日", pt: "dom", zh: "日", es: "Do", de: "So", fr: "Di", tr: "Pz", tw: "日", uk: "Нд"),
-    ]
-}
+mod names;
+pub(super) use names::{month_name, month_title, weekday_initials};
 
 /// Drawing and hit testing share the same rows. Expand into the existing notification area.
 pub(super) fn note_cards(list: &[crate::notif::Note], w: i32) -> impl Iterator<Item = (&crate::notif::Note, RECT, RECT)> {
     let reading = READING.get().filter(|id| list.iter().any(|n| n.id == *id));
+    let own = day::on().then(day::plan);
     list.iter().filter(move |n| reading.is_none_or(|id| id == n.id))
         .take(crate::notif::ROWS).enumerate().map(move |(i, n)| {
+            if let Some(p) = &own { return (n, p.row(i, reading.is_some()), p.row_x(i)); }
             let top = NOTE_Y + 40 + 56 * i as i32;
             let bottom = if reading.is_some() { NOTE_Y + NOTES_H - 10 } else { top + 50 };
             (n, r(14, top, w - 14, bottom), r(w - 48, top + 8, w - 20, top + 36))
@@ -124,14 +90,14 @@ pub(super) fn day_heading(picked: (i32, i32, i32), day: Option<&crate::days::Day
 }
 
 /// The input pill, its Add button, and the delete button of reminder row `i`.
-pub(super) fn rem_input(w: i32) -> RECT { r(16, CAL_H + 38, w - 108, CAL_H + 68) }
+pub(super) fn rem_input(w: i32) -> RECT { if day::on() { day::plan().input_text() } else { r(16, CAL_H + 38, w - 108, CAL_H + 68) } }
 
-pub(super) fn rem_add(w: i32) -> RECT { r(w - 66, CAL_H + 38, w - 16, CAL_H + 68) }
+pub(super) fn rem_add(w: i32) -> RECT { if day::on() { day::plan().input_add() } else { r(w - 66, CAL_H + 38, w - 16, CAL_H + 68) } }
 
-pub(super) fn rem_del(w: i32, i: i32) -> RECT { r(w - 44, CAL_H + 74 + 30 * i, w - 18, CAL_H + 100 + 30 * i) }
+pub(super) fn rem_del(w: i32, i: i32) -> RECT { if day::on() { day::plan().event_x(i) } else { r(w - 44, CAL_H + 74 + 30 * i, w - 18, CAL_H + 100 + 30 * i) } }
 
 /// The repeat button at the right of the title: its glyph alone, or how the reminder being typed repeats.
-pub(super) fn rem_every(w: i32) -> RECT { r(if every_label(REM_EVERY.get()).is_empty() { w - 44 } else { w - 122 }, CAL_H + 6, w - 16, CAL_H + 34) }
+pub(super) fn rem_every(w: i32) -> RECT { if day::on() { return day::plan().input_every(); } r(if every_label(REM_EVERY.get()).is_empty() { w - 44 } else { w - 122 }, CAL_H + 6, w - 16, CAL_H + 34) }
 
 pub(super) fn every_label(e: crate::rem::Every) -> &'static str {
     use crate::rem::Every;
@@ -205,7 +171,8 @@ pub(super) struct CalendarPage {
     pub(super) notes: Option<Vec<crate::notif::Note>>,
     pub(super) first: usize,
     pub(super) total: usize,
-    reading: Option<u32>,
+    pub(super) reading: Option<u32>,
+    pub(super) own: day::Look, // what only the day panel has
 }
 
 thread_local! {
@@ -229,13 +196,14 @@ pub(super) fn reset_notes() {
 pub(super) fn reset_note_scroll() { NOTE_SCROLL.set(0); WHEEL.set((WHEEL.get().0, 0)); }
 
 fn note_start(first: usize, total: usize, steps: i32) -> usize {
-    first.saturating_add_signed(steps as isize).min(total.saturating_sub(crate::notif::ROWS))
+    first.saturating_add_signed(steps as isize).min(total.saturating_sub(day::rows_max()))
 }
 
 /// The wheel message has screen coordinates. Only the reminders and the card viewport consume it.
 pub(super) unsafe fn wheel_notes(hw: HWND, mut pt: POINT, delta: i16) {
-    if rem_rows::wheel(hw, pt, delta) || CAL_MINI.get() || ScreenToClient(hw, &mut pt) == 0 || pt.x < 0 || pt.x >= sc(CAL_W)
-        || pt.y < sc(NOTE_Y + 40) || pt.y >= sc(NOTE_Y + NOTES_H - 8) {
+    let (w, top, end) = if day::on() { day::plan().list_area() } else { (CAL_W, NOTE_Y + 40, NOTE_Y + NOTES_H - 8) };
+    if rem_rows::wheel(hw, pt, delta) || CAL_MINI.get() || ScreenToClient(hw, &mut pt) == 0 || pt.x < 0 || pt.x >= sc(w)
+        || pt.y < sc(top) || pt.y >= sc(end) || day::wheel_list(delta) {
         return;
     }
     let (mut acc, mut rem) = WHEEL.get();
@@ -274,20 +242,24 @@ pub(super) fn refresh_calendar() -> bool {
                 return vec![open.clone()];
             }
             READING.set(None);
-            list.iter().skip(first).take(crate::notif::ROWS).cloned().collect()
+            list.iter().skip(first).take(day::rows_max()).cloned().collect()
         })
     };
+    let reminders = if mini { Default::default() } else { rem_rows::in_view(picked) };
+    let own = day::look(total, reminders.0.len());
     let next = CalendarPage {
         month, today: (n.0, n.1, n.2), picked, mini, scale: sc(96),
         every: REM_EVERY.get(),
         marks: crate::rem::marked_days(month),
         days: crate::days::of_month(month),
         picked_day: crate::days::on(picked),
-        reminders: if mini { Default::default() } else { rem_rows::in_view(picked) },
-        notes, first, total, reading: READING.get(),
+        reminders, notes, first, total, reading: READING.get(), own,
     };
     if *calendar_page() == next { return false; }
     PAGE.set(std::rc::Rc::new(next));
+    if day::on() && FLY.get() == Some(Kind::Cal) && !FH.get().is_null() {
+        unsafe { resize_state_panel(FH.get(), Kind::Cal) }; // as tall as what it lists
+    }
     HITS.set(rects(Kind::Cal));
     true
 }

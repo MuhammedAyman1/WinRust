@@ -18,11 +18,11 @@ pub(super) fn vert() -> bool {
     matches!(i18n::style::side(), i18n::style::Side::Left | i18n::style::Side::Right)
 }
 
-/// Whether the bottom-edge bar uses the floating layout: always for Dock and the macOS style, with the floating dock
+/// Whether the bottom-edge bar uses the floating layout: always for Dock, the macOS and the Smooth styles, with the floating dock
 /// option on (the bar then floats over windows that keep the whole screen), or otherwise only when autohide and the
 /// option are on.
 pub(super) fn floats(s: Style, side: i18n::style::Side, autohide: bool, enabled: bool, float_dock: bool) -> bool {
-    side == i18n::style::Side::Bottom && (matches!(s, Style::Dock | Style::Mac) || float_dock || (autohide && enabled))
+    side == i18n::style::Side::Bottom && (s.docks() || float_dock || (autohide && enabled))
 }
 
 pub(super) fn floating_bar() -> bool {
@@ -74,6 +74,9 @@ pub(super) unsafe fn bar_x_w() -> (i32, i32) {
     if mac_dock() {
         let w = mac::width();
         (left + (cx - w) / 2, w)
+    } else if isles::on() && opt(Opt::FitContent) == 0 {
+        // the first and the last island stand at the ends of the screen, with the same air beside them as below
+        (left + dock_gap(), cx - 2 * dock_gap())
     } else if dock() {
         let default_w = (cx * 3 / 5).max(sc(720));
         let w = fit::dock_width(cx, default_w, fit_content_w(), sc(720), sc(240));
@@ -88,7 +91,7 @@ pub(super) unsafe fn bar_x_w() -> (i32, i32) {
 
 /// Natural width needed by the current buttons and the controls to their right.
 pub(super) unsafe fn fit_content_w() -> Option<i32> {
-    if !fit::keep_natural_widths(opt(Opt::FitContent) != 0, floating_bar()) || vert() {
+    if !fit_mode() {
         return None;
     }
     let (_, icon_slot, label_max) = bar_button_limits();
@@ -110,12 +113,12 @@ pub(super) unsafe fn fit_content_w() -> Option<i32> {
     // Reserving the wrong one left the bar narrower than the row it holds and its last buttons under the tray
     // chevron and the widget pills (#540, #1915). Labeled buttons are accounted for separately below.
     let compact_w = fit::compact_reserve(show_labels(), icon_slot, fit::compact_width(icon_px(), icon_air()));
-    let left = sc(GEAR_X.0)
+    let left = if isles::on() { 0 } else { sc(GEAR_X.0) }
         + if start_left { compact_w + gap } else { 0 }
         + if gear_on_bar() { sc(GEAR_X.1 + 6) } else { 0 };
-    let right = sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
+    let right = if isles::on() { isles::reserve() } else { sc(6) + clock_w() + sc(4) + sc(32) * power_keys().len() as i32
         + sc(4) + sys_w() + widgets::width() + argus::width() + sc(24) * tray_count() as i32 + sc(16)
-        + sc(i32::from(win7() && !vert()) * showdesk_w()); // the strip is right of the clock (buttons.rs layout)
+        + sc(i32::from(win7() && !vert()) * showdesk_w()) }; // the strip is right of the clock (buttons.rs layout)
     Some(fit::content_width(compact_n, labeled_n, gap, compact_w, label_max, left, right))
 }
 
@@ -184,14 +187,29 @@ pub(super) fn vol_slot() -> i32 {
     if opt(Opt::NoSound) != 0 { 0 } else { SYS_VOL }
 }
 
+// The slots on an island, where the icons stand without their numbers and as far from one another as wifi and volume do.
+pub(super) const SYS_BAT_ICON: i32 = 32; // the battery alone,
+pub(super) const SYS_BAT_AIR: i32 = 7; // the air before it in there,
+pub(super) const SYS_DEV_ICON: i32 = 24; // and a connected device's glyph
+
+/// The battery's slot. On an island it is the icon alone: how full it is shows in it, and its tip says the number.
+pub(super) fn bat_slot() -> i32 {
+    if isles::on() { SYS_BAT_ICON } else { SYS_BAT }
+}
+
+/// The slot of one connected device: its glyph and percentage, on an island the glyph alone.
+pub(super) fn dev_slot() -> i32 {
+    if isles::on() { SYS_DEV_ICON } else { SYS_DEV }
+}
+
 /// The width of the right group: exactly what paint() draws at those offsets. A wider slot was a hole between the
 /// volume icon and the clock (and a click on empty space opened the battery panel).
 pub(super) fn sys_w() -> i32 {
     if mac_dock() {
         return unsafe { mac::status().0.w }; // the Oxid dock lays the group out by its symbols' ink
     }
-    let devs = if vert() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // the side bar is too narrow for them
-    let pill = net_slot() + vol_slot() + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 };
+    let devs = if vert() { 0 } else { dev_slot() * devbat::list().len() as i32 }; // the side bar is too narrow for them
+    let pill = net_slot() + vol_slot() + devs + if BAT.get().0 >= 0 { bat_slot() } else { 0 };
     sc(lang_slot() + if pill > 0 { pill + SYS_END } else { 0 })
 }
 
@@ -227,8 +245,11 @@ pub(super) fn clock_width_for(dock: bool) -> i32 {
     }
 }
 
-/// The cell of the clock: the wider of its two lines plus the same air on both sides.
+/// The cell of the clock: the wider of its two lines plus the same air on both sides; an island has them side by side.
 pub(super) fn clock_cell_w(tw: i32, dw: i32) -> i32 {
+    if isles::on() {
+        return isles::clock_line_w(tw, dw, sc(8)) + 2 * sc(4);
+    }
     (tw.max(dw) + 2 * sc(CLOCK_PAD)).max(sc(CLOCK_MIN))
 }
 

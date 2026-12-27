@@ -36,7 +36,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
     }
     let (wins, pin, bicon) = BTNS.with_borrow(|b| b.get(h as usize).map(|b| (b.wins.clone(), b.pin, b.icon)).unwrap_or((vec![], None, null_mut())));
     let exe = wins.first().map(|&w| exe_of(w)).unwrap_or_default();
-    let store = wins.first().filter(|_| is_app_frame(&exe)).and_then(|&w| store_window_id(w));
+    let store = wins.first().filter(|_| pin.is_none()).and_then(|&w| hosted_app(w, &exe)); // the app, where `exe` only runs it
     // Snapshot the pin before calling the shell. A pin can move or disappear while the menu is open.
     let (lnk, picon, manager_pin, pin_target, program, package, terminal) = pin.and_then(|p| PINS.with_borrow(|pins| {
         let x = pins.get(p)?;
@@ -46,7 +46,9 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
     let has_target = !pin_target.is_empty();
     let manager = file_manager::replacement().filter(|_| manager_pin || (pin.is_none() && wins.first().is_some_and(|&w| file_manager::window(w, &exe))));
     let relaunch = wins.first().filter(|_| pin.is_none() && manager.is_none()).and_then(|&w| relaunch_of(w));
-    let launch = if let Some(rx) = &manager { rx.to_string_lossy().into_owned() } else if lnk.is_empty() { exe.clone() } else { lnk.clone() };
+    let launch = if let Some(rx) = &manager { rx.to_string_lossy().into_owned() } else if !lnk.is_empty() { lnk.clone() } else {
+        store.as_ref().map_or_else(|| exe.clone(), |(id, _)| format!(r"shell:AppsFolder\{id}"))
+    };
     let stem = std::path::Path::new(&launch).file_stem().unwrap_or_default().to_string_lossy().to_string();
     // a window that names its own app (one exe with several tools, such as wintools) shows that name, not the exe's
     let own_name = wins.first().map(|&w| unsafe { win_relaunch_name(w) }).unwrap_or_default();
@@ -54,6 +56,8 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
         file_manager::NAME.into()
     } else if !own_name.is_empty() {
         own_name
+    } else if let Some((_, name)) = store.as_ref().filter(|(_, name)| !name.is_empty()) {
+        name.clone()
     } else {
         stem.chars().take(1).flat_map(char::to_uppercase).chain(stem.chars().skip(1)).collect()
     };
@@ -73,6 +77,8 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
         } else {
             None
         }
+    } else if store.is_some() {
+        None // the program is only its host
     } else {
         fly::Launcher::for_exe(&launch)
     };
@@ -110,7 +116,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
             items.push((fly::MItem::new(fly::diff_user_label()), A::DiffUser));
         }
     }
-    if has_target || (lnk.is_empty() && !launch.is_empty()) {
+    if has_target || (lnk.is_empty() && store.is_none() && !launch.is_empty()) {
         items.push((fly::MItem::new(t!("Копировать путь", "Copy path", ar: "نسخ المسار", ja: "パスをコピー", pt: "Copiar caminho", zh: "复制路径", es: "Copiar ruta", de: "Pfad kopieren", fr: "Copier le chemin", tr: "Yolu kopyala", tw: "複製路徑", ko: "경로 복사", uk: "Копіювати шлях")), A::CopyPath));
     }
     if pin.is_some() {
@@ -189,7 +195,7 @@ pub(super) unsafe fn app_menu_on(hwnd: HWND, h: i32, on: Option<(i32, HWND, bool
                     Some(p) => unpin(p),
                     None if lnk.is_empty() && relaunch.is_some() => relaunch.iter().for_each(|r| pin_relaunch(r)),
                     None if lnk.is_empty() && manager.is_some() => pin_exe(&launch, ""),
-                    None if lnk.is_empty() && store.is_some() => pin_store_app(store.as_deref().unwrap_or_default()),
+                    None if lnk.is_empty() && store.is_some() => store.iter().for_each(|(id, _)| pin_store_app(id)),
                     None if lnk.is_empty() => pin_exe(&exe, &proc_args(first_pid, &exe)),
                     None => {}
                 }

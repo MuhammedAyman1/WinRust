@@ -31,6 +31,7 @@ pub(crate) unsafe fn invalidate_widgets(hwnd: HWND) {
 }
 
 pub(super) unsafe fn repaint(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, cr: RECT, d: RECT, alpha: u8) -> bool {
+    if crate::isles::on() { return false; } // every pixel has its own alpha there: only the full repaint knows it
     let (w, h) = (cr.right, cr.bottom);
     let (x, end, inset) = SLOT.get();
     let (left, right) = super::scope::paint_span((w, h), [d.left, d.top, d.right, d.bottom], (strip_left(x), end));

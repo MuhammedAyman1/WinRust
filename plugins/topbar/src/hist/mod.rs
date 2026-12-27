@@ -136,6 +136,8 @@ mod layout;
 pub(crate) use layout::clamp_to_work;
 mod pack;
 mod panel;
+mod rows;
+pub(crate) use rows::{Row, copy, count, forget, rows};
 mod store;
 mod wnd;
 #[cfg(test)]

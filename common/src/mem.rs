@@ -1,14 +1,18 @@
 //! The memory lists (free / standby) and purging the standby list, as ISLC does: when a game needs memory and the free list is
 //! empty, Windows has to repurpose standby pages one by one, which shows as stutter. Needs administrator rights.
-//! Not done on purpose: emptying working sets. Trimmed pages land on the standby list, which already counts as available
-//! memory, and the trimmed program faults them back in: slower, not faster.
+//! Not done by itself, ever: emptying working sets. Trimmed pages land on the standby list, which already counts as available
+//! memory, and the trimmed program faults them back in: slower, not faster. Only who asks for it gets it (`trim_programs`).
 use std::{ffi::c_void, path::PathBuf, thread, time::Duration};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE, LUID},
-    Security::{AdjustTokenPrivileges, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES},
+    Security::{
+        AdjustTokenPrivileges, EqualSid, GetTokenInformation, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY, TOKEN_USER,
+        TokenUser,
+    },
     System::{
+        ProcessStatus::K32EmptyWorkingSet,
         SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
-        Threading::{GetCurrentProcess, OpenProcessToken},
+        Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA},
     },
 };
 
@@ -82,11 +86,53 @@ pub fn purge_standby() -> Result<(), i32> {
     if st >= 0 { Ok(()) } else { Err(st) }
 }
 
-pub fn total_ram() -> u64 {
+fn status() -> MEMORYSTATUSEX {
     let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
     unsafe { GlobalMemoryStatusEx(&mut m) };
-    m.ullTotalPhys
+    m
+}
+
+pub fn total_ram() -> u64 {
+    status().ullTotalPhys
+}
+
+/// Memory a program can have at once, in bytes: free, or cached and droppable.
+pub fn available() -> u64 {
+    status().ullAvailPhys
+}
+
+/// The user a process runs as, as the bytes of a TOKEN_USER; None when it may not be asked.
+unsafe fn user_of(process: HANDLE) -> Option<Vec<u64>> {
+    unsafe {
+        let mut tok: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(process, TOKEN_QUERY, &mut tok) == 0 {
+            return None;
+        }
+        let (mut buf, mut n) = (vec![0u64; 16], 0u32); // a TOKEN_USER and the longest SID: 16 + 68 bytes
+        let ok = GetTokenInformation(tok, TokenUser, buf.as_mut_ptr() as _, 128, &mut n) != 0;
+        CloseHandle(tok);
+        ok.then_some(buf)
+    }
+}
+
+/// Takes from the user's own running programs, but not from `keep`, the memory they hold: what they still need they get
+/// back page by page as they touch it, the rest stays available to others. Nothing is closed and nothing is lost. Services
+/// and Windows' own processes run as other users and are left alone. Returns how many programs gave some.
+pub fn trim_programs(keep: &[u32]) -> usize {
+    unsafe {
+        let Some(me) = user_of(GetCurrentProcess()) else { return 0 };
+        let sid = |u: &[u64]| (*(u.as_ptr() as *const TOKEN_USER)).User.Sid;
+        crate::proc::list().into_iter().filter(|(pid, _)| *pid > 4 && !keep.contains(pid)).filter(|&(pid, _)| {
+            let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SET_QUOTA, 0, pid);
+            if p.is_null() {
+                return false;
+            }
+            let ok = user_of(p).is_some_and(|u| EqualSid(sid(&u), sid(&me)) != 0) && K32EmptyWorkingSet(p) != 0;
+            CloseHandle(p);
+            ok
+        }).count()
+    }
 }
 
 /// When the auto purge acts: the free list below max(512 MB, 5% of RAM) while the standby list holds over 1 GB.
@@ -130,6 +176,40 @@ mod tests {
         assert!(!should_purge(Lists { free: 2 * gb, standby: 4 * gb }, 16 * gb), "enough free memory");
         assert!(!should_purge(Lists { free: 100 << 20, standby: 500 << 20 }, 16 * gb), "nothing worth dropping");
         assert!(should_purge(Lists { free: gb, standby: 8 * gb }, 64 * gb), "5% of 64 GB is 3.2 GB");
+    }
+
+    #[test]
+    fn a_trimmed_program_gives_its_memory_and_keeps_its_data() {
+        use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+        let held = || unsafe {
+            let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, size_of::<PROCESS_MEMORY_COUNTERS>() as u32);
+            c.WorkingSetSize
+        };
+        let data: Vec<u8> = (0..64 << 20).map(|i: usize| (i / 4096) as u8).collect();
+        let full = held();
+        assert!(full > 64 << 20);
+        // this process alone: every other one is kept
+        let me = std::process::id();
+        let others: Vec<u32> = crate::proc::list().into_iter().map(|(p, _)| p).filter(|p| *p != me).collect();
+        assert!(trim_programs(&others) <= 2, "this one, and one that started just now");
+        assert!(held() < full - (32 << 20), "{} of {full} left", held());
+        assert!(data.iter().enumerate().all(|(i, v)| *v == (i / 4096) as u8), "the data comes back as it was");
+        assert!(available() > 0 && available() < total_ram());
+    }
+
+    #[test]
+    #[ignore = "takes the memory of the programs that run now"]
+    fn live_trim() {
+        let used = || (total_ram() - available()) as f64 / (1u64 << 30) as f64;
+        println!("before: {:.2} GB in use of {:.2}", used(), total_ram() as f64 / (1u64 << 30) as f64);
+        let start = std::time::Instant::now();
+        let n = trim_programs(&[std::process::id()]);
+        println!("{n} programs in {} ms", start.elapsed().as_millis());
+        for at in [0.2, 0.5, 1.0, 2.0, 4.0, 10.0, 25.0, 45.0] {
+            thread::sleep(Duration::from_secs_f64(at).saturating_sub(start.elapsed()));
+            println!("after {at:>4} s: {:.2} GB", used());
+        }
     }
 
     #[test]

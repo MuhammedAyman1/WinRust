@@ -5,9 +5,11 @@ use super::*;
 
 pub(super) fn size(k: Kind) -> (i32, i32) {
     match k {
+        Kind::Quick if soft::on() => soft::quick_size(),
         Kind::Quick if crate::mac() => (QW, sl_top() + 44 * sliders() + Q_OUT + 6 + 60 + 10 + 36 + QM),
         Kind::Quick => (360, sl_top() + 44 * sliders() + OUTPUT_H + 12 + (MEDIA_H - 8) + 12 + 48),
         Kind::Cal if CAL_MINI.get() => (mz(CAL_W), mz(CAL_H)), // the month alone, from the island's date
+        Kind::Cal if day::on() => day::size(),
         Kind::Cal => (CAL_W, CAL_H + REM_H + NOTES_H),
         Kind::Wifi => (360, wifi_rows().2),
         Kind::Bt => (360, bt_rows().2),
@@ -76,7 +78,8 @@ pub(super) unsafe fn spinner(dc: HDC, b: RECT, color: u32, angle: f32) {
 
 pub(super) fn order_file() -> std::path::PathBuf {
     // the glass style's panel has places of two kinds, so its order is its own
-    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(if crate::mac() { r"WinRust\tiles-oxid.txt" } else { r"WinRust\tiles.txt" })
+    let name = [r"WinRust\tiles.txt", r"WinRust\tiles-oxid.txt", r"WinRust\tiles-smooth.txt"][panel_kind()];
+    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join(name)
 }
 
 // ---------- the Control Center of the glass style ----------
@@ -100,6 +103,11 @@ pub(super) fn out_row(w: i32, y: i32) -> RECT {
     r(QM, y + 2, w - QM, y + 2 + 32)
 }
 
+/// Which of the three layouts of the panel is on: the usual grid, the glass one or the islands' one.
+fn panel_kind() -> usize {
+    if soft::on() { 2 } else { crate::mac() as usize }
+}
+
 /// Rows of round buttons on the glass panel.
 pub(super) fn round_rows(visible_count: usize) -> i32 {
     visible_count.saturating_sub(4).div_ceil(5).max(1) as i32
@@ -107,12 +115,12 @@ pub(super) fn round_rows(visible_count: usize) -> i32 {
 
 /// The first slider's row.
 pub(super) fn sl_top() -> i32 {
-    if crate::mac() { Q_ROUND_Y + Q_ROUND.1 * round_rows(visible_tiles().len()) + 6 } else { 16 + TILE_DY * tile_rows_for(visible_tiles().len()) + 4 }
+    if soft::on() { soft::bars_top() } else if crate::mac() { Q_ROUND_Y + Q_ROUND.1 * round_rows(visible_tiles().len()) + 6 } else { 16 + TILE_DY * tile_rows_for(visible_tiles().len()) + 4 }
 }
 
 /// Width and height of the tile in grid place `p`, unscaled.
 pub(super) fn slot_size(p: usize) -> (i32, i32) {
-    if !crate::mac() { (TILE_W, TILE_H) } else if p < 4 { Q_WIDE } else { Q_ROUND }
+    if soft::on() { soft::slot_size(p) } else if !crate::mac() { (TILE_W, TILE_H) } else if p < 4 { Q_WIDE } else { Q_ROUND }
 }
 
 /// The grid place of a visible tile.
@@ -132,6 +140,7 @@ pub(super) fn more_rect(id: u8) -> Option<(RECT, Act)> {
     let a = more(id)?;
     let p = visible_tiles().iter().position(|&x| x == id)?;
     let (l, t) = slot(p);
+    if soft::on() { return soft::more_at(p).map(|rc| (rc, a)); }
     if !crate::mac() {
         return Some((r(l + 66, t + 8, l + 96, t + 38), a));
     }
@@ -140,7 +149,7 @@ pub(super) fn more_rect(id: u8) -> Option<(RECT, Act)> {
 
 /// The VPN tile's cross, while Mullvad is left running with the VPN off.
 pub(super) fn vpn_quit_rect(id: u8) -> Option<(RECT, Act)> {
-    let (l, t) = tile_at(id).filter(|_| id == 9 && !crate::mac() && crate::quick::vpn_left_open())?;
+    let (l, t) = tile_at(id).filter(|_| id == 9 && panel_kind() == 0 && crate::quick::vpn_left_open())?;
     Some((r(l + 45, t + 12, l + 67, t + 34), Act::VpnQuit))
 }
 
@@ -170,26 +179,26 @@ pub(super) fn moved(mut o: [u8; TILES as usize], tile: u8, onto: u8) -> [u8; TIL
 }
 
 thread_local! {
-    static ORDER_OXID: Cell<Option<bool>> = const { Cell::new(None) };
+    static ORDER_OF: Cell<Option<usize>> = const { Cell::new(None) }; // the layout ORDER was read for
 }
 
 pub(super) fn order() -> [u8; TILES as usize] {
-    let oxid = crate::mac();
-    if ORDER_OXID.get() == Some(oxid) {
+    let kind = panel_kind();
+    if ORDER_OF.get() == Some(kind) {
         if let Some(o) = ORDER.get() {
             return o;
         }
     }
     let saved = std::fs::read_to_string(order_file()).unwrap_or_default();
-    let o = if oxid { order_from(&saved, Q_ORDER) } else { parse_order(&saved) };
+    let o = match kind { 2 => order_from(&saved, soft::ORDER), 1 => order_from(&saved, Q_ORDER), _ => parse_order(&saved) };
     ORDER.set(Some(o));
-    ORDER_OXID.set(Some(oxid));
+    ORDER_OF.set(Some(kind));
     o
 }
 
 pub(super) fn set_order(o: [u8; TILES as usize]) {
     ORDER.set(Some(o));
-    ORDER_OXID.set(Some(crate::mac()));
+    ORDER_OF.set(Some(panel_kind()));
     let f = order_file();
     let _ = f.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(f, o.map(|i| i.to_string()).join(" "));
@@ -197,7 +206,9 @@ pub(super) fn set_order(o: [u8; TILES as usize]) {
 
 /// Top left of grid place `p`, in unscaled pixels.
 pub(super) fn slot(p: usize) -> (i32, i32) {
-    if !crate::mac() {
+    if soft::on() {
+        soft::slot(p)
+    } else if !crate::mac() {
         (16 + TILE_DX * (p % 3) as i32, 16 + TILE_DY * (p / 3) as i32)
     } else if p < 4 {
         (QM + (Q_WIDE.0 + 8) * (p % 2) as i32, QM + (Q_WIDE.1 + 8) * (p / 2) as i32)

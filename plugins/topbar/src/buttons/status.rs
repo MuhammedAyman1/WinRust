@@ -61,6 +61,7 @@ pub(crate) fn refresh_status() {
     unsafe {
         shelf::update(); // the notch's clock and apps
         shelf::retop();
+        island::ring();
         let mut p: SYSTEM_POWER_STATUS = zeroed();
         let ok = GetSystemPowerStatus(&mut p) != 0 && p.BatteryFlag & 128 == 0 && p.BatteryLifePercent <= 100;
         BAT.set(if ok { (p.BatteryLifePercent as i32, p.ACLineStatus == 1) } else { (-1, false) });

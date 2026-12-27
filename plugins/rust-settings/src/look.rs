@@ -194,7 +194,15 @@ pub(super) unsafe fn card(dc: HDC, ink: &mut Ink, r: RECT, i: usize, t: &Theme, 
         line(33, w, 8, pal.hover);
         // the bar at the bottom with its buttons
         let bar = RECT { left: view.left + p(5), top: view.bottom - p(17), right: view.right - p(5), bottom: view.bottom - p(5) };
-        draw::shape(dc, bar, pal.active, corner(5));
+        if s.islands() {
+            // three islands: a small one on each side of the buttons
+            let mid = (bar.left + bar.right) / 2;
+            for (l, r) in [(mid - p(50), mid - p(32)), (mid - p(28), mid + p(28)), (mid + p(32), mid + p(50))] {
+                draw::shape(dc, RECT { left: l, right: r, ..bar }, pal.active, corner(6));
+            }
+        } else {
+            draw::shape(dc, bar, pal.active, corner(5));
+        }
         for (k, c) in [pal.accent, pal.text, pal.dim, pal.line].into_iter().enumerate() {
             let x = (bar.left + bar.right) / 2 - p(22) + p(12) * k as i32;
             draw::shape(dc, RECT { left: x, top: bar.top + p(3), right: x + p(7), bottom: bar.bottom - p(2) }, c, corner(3));

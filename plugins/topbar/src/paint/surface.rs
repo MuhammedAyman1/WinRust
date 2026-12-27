@@ -249,7 +249,7 @@ pub(crate) unsafe fn present(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, bg: 
     }
     GdiFlush();
     let px = std::slice::from_raw_parts_mut(bits, bg.len());
-    px.iter_mut().zip(bg).for_each(|(p, &b)| *p = composite_pixel(b, *p, alpha));
+    if !crate::isles::composite(px, bg) { px.iter_mut().zip(bg).for_each(|(p, &b)| *p = composite_pixel(b, *p, alpha)); }
     if dim_amount > 0 { crate::dim::darken_pixels(px, dim_amount); }
     let size = SIZE { cx: cr.right, cy: cr.bottom };
     let from = POINT { x: 0, y: 0 };
@@ -260,22 +260,23 @@ pub(crate) unsafe fn present(hwnd: HWND, wdc: HDC, dc: HDC, bits: *mut u32, bg: 
 /// The background's alpha for the chosen bar opacity. Never 0: a layered window's fully clear pixels let clicks
 /// through, and the bar's buttons must still take them at 0 %.
 pub(crate) fn bar_alpha() -> u8 {
-    ((255 * i18n::style::bar_opacity() as u32 / 100) as u8).max(1)
+    let full = if crate::isles::on() { crate::isles::body(style().light()) } else { 255 };
+    ((full * i18n::style::bar_opacity() as u32 / 100) as u8).max(1)
 }
 
 /// Vertical inset of the bar's buttons from the bar's top and bottom edges; the Windows 7 style is a little lower.
 pub(crate) fn bar_btn_inset() -> i32 {
-    sc(if win7() { 5 } else { 4 })
+    sc(if win7() { 5 } else if crate::isles::on() { crate::isles::MARGIN + 3 } else { 4 })
 }
 
 /// Corner radius of the bar's app buttons.
 pub(crate) fn bar_btn_rad() -> i32 {
-    sc(if win7() { 7 } else { 8 })
+    sc(if win7() { 7 } else if crate::isles::on() { 18 } else { 8 })
 }
 
 /// Distance from a button's bottom edge to the running-app mark.
 pub(crate) fn bar_mark_gap() -> i32 {
-    sc(if win7() { 3 } else { 4 })
+    sc(if win7() { 3 } else if crate::isles::on() { 2 } else { 4 })
 }
 
 /// Left padding of a labeled button and the gap between its icon and its label.

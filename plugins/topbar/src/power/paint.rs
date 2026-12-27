@@ -13,12 +13,23 @@ pub(crate) unsafe fn paint_power(dc: HDC, l: &Layout, hot: i32, f_glyph: HFONT, 
             // No resting pill: every other bar button stays clear at rest, so translucent bars never show an opaque backdrop or dark AA corners (#2637).
             glow(dc, k, hot == k, rc, pal().bg, mix(pal().hover, pal().accent, 0.35), sc(8));
         }
-        text(dc, match k { POW_R => "\u{E777}", POW_S => "\u{E7E8}", POW_H => hibernate_glyph(), _ => "\u{E765}" }, rc, pal().text, DT_CENTER);
+        let glyph = match k {
+            POW_R => "\u{E777}",
+            POW_S => "\u{E7E8}",
+            POW_H => hibernate_glyph(),
+            SEARCH => "\u{E721}",
+            TASKVIEW => "\u{E7C4}",
+            TRASH => "\u{E74D}",
+            GEAR => "\u{E713}",
+            _ => "\u{E765}",
+        };
+        let ink = if isles::on() && hot != k { mix(pal().dim, pal().text, 0.5) } else { pal().text };
+        text(dc, glyph, rc, ink, DT_CENTER);
     }
     SelectObject(dc, f_glyph);
 }
 
-/// The tools in the Win7 dropdown, in order: the ones switched on in the settings (Search, Task View, Recycle Bin, gear).
+/// The tools in the Win7 dropdown and on the last island of the Smooth styles, in order: the ones switched on in the settings (Search, Task View, Recycle Bin, gear).
 pub(crate) fn tools_keys() -> Vec<i32> {
     let mut v = Vec::new();
     if opt(Opt::NoSearch) == 0 { v.push(SEARCH); }
@@ -33,6 +44,9 @@ pub(crate) fn lead_keys() -> &'static [i32] {
     if win7() {
         // Windows 7: the tools sit behind one dropdown button next to Start; none of them takes a bar slot.
         return if tools_keys().is_empty() { &[] } else { &[TOOLS] };
+    }
+    if isles::on() {
+        return &[]; // they are on the last island, see `power_keys`
     }
     if mac_dock() {
         return &[]; // shortcut: no Recycle Bin button in the Oxid dock either, it needs a tile of its own there

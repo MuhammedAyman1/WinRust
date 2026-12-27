@@ -51,40 +51,6 @@ pub(crate) fn opt(o: Opt) -> u32 {
     opt_vals()[o as usize].load(Relaxed)
 }
 
-/// Windows-style Start's Recent layout. The original toggle saved 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u32)]
-pub(crate) enum StartRecentLayout {
-    Off = 0,
-    Vertical = 1,
-    Horizontal = 2,
-}
-
-impl StartRecentLayout {
-    fn from_opt(value: u32) -> Self {
-        match value {
-            1 => Self::Vertical,
-            2 => Self::Horizontal,
-            _ => Self::Off,
-        }
-    }
-}
-
-pub(crate) fn start_recent_layout() -> StartRecentLayout {
-    StartRecentLayout::from_opt(opt(Opt::StartRecent))
-}
-
-#[cfg(test)]
-#[test]
-fn start_recent_layout_preserves_the_legacy_flag() {
-    use StartRecentLayout::*;
-    assert_eq!(StartRecentLayout::from_opt(0), Off);
-    assert_eq!(StartRecentLayout::from_opt(1), Vertical);
-    assert_eq!(StartRecentLayout::from_opt(2), Horizontal);
-    assert_eq!(StartRecentLayout::from_opt(3), Off);
-    assert_eq!([Off as u32, Vertical as u32, Horizontal as u32], [0, 1, 2]);
-}
-
 /// The air on each side of an app icon, in logical px, by the Spacing option: normal, tight, tighter, wide, very wide.
 /// The settings list shows them narrowest first.
 pub(crate) const SPACING_AIR: [i32; 5] = [8, 4, 6, 11, 14];
@@ -136,7 +102,7 @@ pub(crate) fn start_mac_of(is_mac: bool, is_win7: bool) -> bool { is_mac && !is_
 
 /// Whether the Settings gear shows at the bar's left end. The Windows 7 style keeps it in the tools dropdown.
 pub(crate) fn gear_on_bar() -> bool {
-    opt(Opt::NoGear) == 0 && !win7()
+    opt(Opt::NoGear) == 0 && !win7() && !isles::on() // on an island it stands with the tools
 }
 
 /// Bar button width limits in bar pixels for the current style and bar size: (smallest compact, largest compact,
@@ -167,7 +133,7 @@ pub(super) fn showdesk_w() -> i32 {
 }
 
 pub(super) fn fit_mode() -> bool {
-    fit::keep_natural_widths(opt(Opt::FitContent) != 0, floating_bar()) && !vert()
+    fit::keep_natural_widths(opt(Opt::FitContent) != 0, floating_bar() || isles::on()) && !vert()
 }
 
 pub(crate) unsafe fn win_title(w: HWND) -> String {

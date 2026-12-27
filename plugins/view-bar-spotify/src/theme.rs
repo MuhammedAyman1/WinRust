@@ -6,12 +6,12 @@ use windows::{Win32::System::Registry::*, core::*};
 pub struct Rgb(pub u8, pub u8, pub u8);
 
 #[derive(Clone, PartialEq, Default)]
-pub struct Theme { pub bg: Rgb, pub line: Rgb, pub hover: Rgb, pub accent: Rgb, pub text: Rgb, pub dim: Rgb, pub square: bool, pub fonts: Vec<String> }
+pub struct Theme { pub bg: Rgb, pub line: Rgb, pub hover: Rgb, pub accent: Rgb, pub text: Rgb, pub dim: Rgb, pub square: bool, pub islands: bool, pub fonts: Vec<String> }
 
 const NAMES: [&str; 6] = ["bg", "line", "hover", "accent", "text", "dim"];
 
 // paleta de cada estilo do WinRust: bg, line, hover, accent, text, dim
-const PALETTES: [(&str, [u32; 6]); 12] = [
+const PALETTES: [(&str, [u32; 6]); 14] = [
     ("normal", [0x161618, 0x2E2E32, 0x242428, 0x0A84FF, 0xF5F5F7, 0x8E8E93]),
     ("terminal", [0x080B09, 0x1E3023, 0x101C14, 0x4ADE80, 0xCCE8D4, 0x62846C]),
     ("dock", [0x111219, 0x282A38, 0x1D1F2A, 0x7C86FF, 0xF0F1F6, 0x8A8EA0]),
@@ -24,7 +24,13 @@ const PALETTES: [(&str, [u32; 6]); 12] = [
     ("win11-dark", [0x202020, 0x3B3B3B, 0x2A2A2A, 0x60CDFF, 0xFFFFFF, 0x9D9D9D]),
     ("oxid", [0x1E1E20, 0x3E3E42, 0x323236, 0x0A84FF, 0xF2F2F7, 0x98989E]),
     ("oxid-light", [0xECEEF2, 0xCCCED4, 0xE0E2E7, 0x007AFF, 0x1C1C1E, 0x62646C]),
+    ("smooth", [0x14141C, 0x343342, 0x2E2D3C, 0x8F7EFF, 0xF5F4FA, 0xA09EB0]),
+    ("smooth-light", [0xF0EEF6, 0xD6D3E0, 0xE2DFEB, 0x7658EC, 0x1A1822, 0x5E5B6C]),
 ];
+
+/// The bar is a row of islands that hug what is on them: it has no free strip for the widget, and through its clear gaps
+/// the wallpaper would be taken for icons. What plays is in the bar's day panel there.
+fn islands(style: &str) -> bool { matches!(style, "smooth" | "smooth-light") }
 
 fn palette(name: &str) -> Option<[Rgb; 6]> { PALETTES.iter().find(|p| p.0 == name).map(|p| p.1.map(rgb)) }
 fn rgb(v: u32) -> Rgb { Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8) }
@@ -88,5 +94,16 @@ pub fn load() -> Theme {
     let mut fonts: Vec<String> = match style.as_str() { "terminal" => vec!["Consolas".into()], "win98" => vec!["Tahoma".into()], _ => custom.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect() };
     if style != "terminal" && style != "win98" { fonts.push("Segoe UI Variable Text".into()) }
     fonts.push("Segoe UI".into());
-    Theme { bg, line: pick(1, 0.12), hover: pick(2, 0.07), accent: own[3].unwrap_or(p[3]), text, dim: pick(5, 0.55), square, fonts }
+    Theme { bg, line: pick(1, 0.12), hover: pick(2, 0.07), accent: own[3].unwrap_or(p[3]), text, dim: pick(5, 0.55), square, islands: bars::winrust() && islands(&style), fonts }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_the_smooth_styles_are_islands_and_they_have_their_own_colours() {
+        let found: Vec<_> = PALETTES.iter().map(|p| p.0).filter(|s| islands(s)).collect();
+        assert_eq!(found, ["smooth", "smooth-light"]);
+        assert_eq!(palette("smooth").unwrap()[3], Rgb(143, 126, 255));
+    }
 }
