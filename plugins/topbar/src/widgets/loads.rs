@@ -59,8 +59,7 @@ impl Load {
         let (bold, small) = (|s: &str| text_size(dc, f_bold, s).0, |s: &str| text_size(dc, f_small, s).0);
         match self {
             Load::Cpu(_) => sc(CHIP + 8) + bold("100%") + sc(8 + LINE),
-            Load::Ram(_) => sc(RING - OUT + 8) + bold("100%"),
-            Load::Gpu(_) => sc(RING - OUT + 8) + bold("100%") + sc(6) + small("GPU"),
+            Load::Ram(_) | Load::Gpu(_) => sc(RING - OUT + 8) + bold("100%"),
             Load::Net(..) => 2 * (small("\u{2193}") + sc(3) + bold("999M")) + sc(8),
         }
     }
@@ -69,7 +68,7 @@ impl Load {
     pub(super) unsafe fn paint(&self, dc: HDC, r: RECT, under: u32) {
         let [_, f_small, _, f_bold] = bar_fonts();
         let (p, mid) = (pal(), (r.top + r.bottom) as f32 / 2.0);
-        let (track, ink, quiet) = (mix(under, p.text, 0.16), mix(p.dim, p.text, 0.45), mix(p.dim, p.text, 0.2));
+        let (track, ink) = (mix(under, p.text, 0.16), mix(p.dim, p.text, 0.45));
         let write = |f: HFONT, s: &str, x: i32, c: u32| {
             let w = text_size(dc, f, s).0;
             text(dc, s, RECT { left: x, right: x + w + sc(2), ..r }, c, DT_LEFT);
@@ -87,9 +86,7 @@ impl Load {
                 cv.curve(p.accent, sc(16) as f32 / 10.0, &pts);
             }
             Load::Ram(pct) | Load::Gpu(pct) => {
-                let ram = matches!(self, Load::Ram(_));
-                let x = write(f_bold, &format!("{pct}%"), r.left + sc(RING - OUT + 8), p.text) + sc(6);
-                if !ram { write(f_small, "GPU", x, quiet); }
+                write(f_bold, &format!("{pct}%"), r.left + sc(RING - OUT + 8), p.text);
                 let Some(cv) = Canvas::on(dc) else { return };
                 let (cx, w) = ((r.left - sc(OUT)) as f32 + sc(RING) as f32 / 2.0, sc(28) as f32 / 10.0);
                 let d = sc(RING) as f32 - w;
@@ -97,7 +94,7 @@ impl Load {
                 if *pct > 0 {
                     cv.arc(ring_color(*pct), w, cx, mid, d, -90.0, 3.6 * *pct as f32);
                 }
-                card(&cv, cx, mid, sc(11) as f32, ink, ram);
+                card(&cv, cx, mid, sc(11) as f32, ink, matches!(self, Load::Ram(_)));
             }
             Load::Net(down, up) => {
                 let one = text_size(dc, f_small, "\u{2193}").0 + sc(3) + text_size(dc, f_bold, "999M").0;
