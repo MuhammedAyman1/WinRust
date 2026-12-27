@@ -1,7 +1,8 @@
 //! What plays, on an island of its own: the cover (or the player's icon), the track, and previous, play / pause, next.
 //! It stands in the free room between the widgets and the app buttons and takes only what is free there: nothing else on the
 //! bar moves when the music starts. With little room the name goes first, then the picture, then the buttons beside play.
-//! A bar that hugs its content has no such room, and no player.
+//! A bar that hugs its content has no such room, and no player. A hairline along its lower edge says how far the track is,
+//! if the player tells Windows (those of `by_buttons.rs` do not).
 use super::*;
 use std::sync::Mutex;
 
@@ -16,15 +17,31 @@ const ART: i32 = 24;
 const AIR: i32 = 8; // around the name
 const KEY: i32 = 28; // a button
 const NAME: (i32, i32) = (48, 180); // the least of the name that is worth showing, and the most it takes
+const LINE: (i32, u32) = (16, rgb(34, 177, 76)); // the line of the time: how far from the island's ends it stays, its colour
 const KEPT_MS: u64 = 5 * 60_000; // paused music stays this long
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct Track {
     title: String,
     artist: String,
     playing: bool,
     app: String,
     window: isize,
+    time: (i64, i64, u64), // ms: where it was, how long it is (0: not known), and when that was
+}
+
+impl Track {
+    /// What of it the island shows, but for the line, which moves by itself.
+    fn face(&self) -> (&str, &str, bool, &str, isize) {
+        (&self.title, &self.artist, self.playing, &self.app, self.window)
+    }
+
+    /// How much of it has played at `now`, 0 to 1.
+    fn part(&self, now: u64) -> f32 {
+        let (pos, len, at) = self.time;
+        let moved = if self.playing { now.saturating_sub(at) as i64 } else { 0 };
+        if len <= 0 { 0.0 } else { (pos + moved).clamp(0, len) as f32 / len as f32 }
+    }
 }
 
 static SHOWN: Mutex<Option<Track>> = Mutex::new(None);
@@ -42,12 +59,17 @@ fn stays(last: &mut (String, u64), app: &str, playing: bool, now: u64) -> bool {
 pub(crate) fn note() {
     let media = if style().islands() && opt(Opt::NoMusic) == 0 { crate::quick::MEDIA.lock().unwrap().clone() } else { None };
     let new = media.filter(|m| !m.title.trim().is_empty() && stays(&mut PLAYED.lock().unwrap(), &m.app_id, m.playing, crate::quick::wall_ms()))
-        .map(|m| Track { title: m.title, artist: m.artist, playing: m.playing, app: m.app_id, window: m.window });
+        .map(|m| Track { title: m.title, artist: m.artist, playing: m.playing, app: m.app_id, window: m.window, time: (m.pos, m.len, m.at) });
     let mut shown = SHOWN.lock().unwrap();
-    if *shown != new {
-        *shown = new;
-        unsafe { InvalidateRect(BAR.load(Relaxed) as HWND, null(), 0) };
+    let same = shown.as_ref().map(Track::face) == new.as_ref().map(Track::face);
+    *shown = new;
+    if !same {
+        repaint();
     }
+}
+
+fn repaint() {
+    unsafe { InvalidateRect(BAR.load(Relaxed) as HWND, null(), 0) };
 }
 
 /// Once a second. Windows reports what its players do; the slow poll is only a net under that.
@@ -60,6 +82,12 @@ pub(crate) fn tick() {
         }
     }
     note();
+    // the line is some 250 px long: only a step that can be seen is worth a repaint
+    thread_local! { static STEP: Cell<i32> = const { Cell::new(0) }; }
+    let step = SHOWN.lock().unwrap().as_ref().map_or(0, |t| (t.part(crate::quick::wall_ms()) * 300.0) as i32);
+    if STEP.replace(step) != step {
+        repaint();
+    }
 }
 
 /// What fits in `room` px for a name `name` px long: whether there is a picture, the name's width and how many buttons.
@@ -205,6 +233,11 @@ pub(crate) unsafe fn paint(dc: HDC, l: &Layout) {
             text(dc, &t.artist, line(cut + sc(6), p.name.1), mix(ink.dim, ink.text, 0.35), DT_LEFT);
         }
     }
+    let (left, bottom) = (p.span.0 + sc(LINE.0), bar_h() - sc(MARGIN) - 1); // on the rim's inner side
+    let played = ((p.span.1 - sc(LINE.0) - left) as f32 * t.part(crate::quick::wall_ms())).round() as i32;
+    if played > 0 {
+        fill(dc, RECT { left, top: bottom - sc(1).max(1), right: left + played, bottom }, LINE.1, 0);
+    }
     SelectObject(dc, f_glyph);
     for (i, &code) in p.codes().iter().enumerate() {
         let (a, b) = p.key(i as i32);
@@ -216,8 +249,9 @@ pub(crate) unsafe fn paint(dc: HDC, l: &Layout) {
 }
 
 #[cfg(test)]
-pub(super) fn set_test(track: Option<(&str, &str, HWND)>) {
-    *SHOWN.lock().unwrap() = track.map(|(title, artist, w)| Track { title: title.into(), artist: artist.into(), playing: true, app: "Test.exe".into(), window: w as isize });
+pub(super) fn set_test(track: Option<(&str, &str, HWND, i64)>) {
+    // paused, or its line would go on while it is looked at
+    *SHOWN.lock().unwrap() = track.map(|(title, artist, w, percent)| Track { title: title.into(), artist: artist.into(), playing: false, app: "Test.exe".into(), window: w as isize, time: (percent, 100, 0) });
 }
 
 #[cfg(test)]
@@ -237,6 +271,15 @@ mod tests {
         assert_eq!(of(2 * END + 3 * KEY - 1, 150), Some((false, 0, 1)));
         assert_eq!(of(2 * END + KEY - 1, 150), None);
         assert_eq!(of(-8, 150), None);
+    }
+
+    #[test]
+    fn the_line_goes_on_while_it_plays_and_ends_with_the_track() {
+        let t = |playing, time| Track { title: String::new(), artist: String::new(), playing, app: String::new(), window: 0, time };
+        assert_eq!([1000, 51_000, 101_000, 900_000].map(|now| t(true, (0, 100_000, 1000)).part(now)), [0.0, 0.5, 1.0, 1.0]);
+        assert_eq!(t(false, (25_000, 100_000, 1000)).part(900_000), 0.25, "paused");
+        assert_eq!(t(true, (25_000, 100_000, 5000)).part(1000), 0.25, "the clock was set back");
+        assert_eq!(t(true, (0, 0, 1000)).part(9000), 0.0, "the player does not say");
     }
 
     #[test]

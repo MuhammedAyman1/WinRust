@@ -73,7 +73,7 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             assert!(changed.iter().all(|&(x, y)| x >= island.0 && x < island.1 && alpha(x, y) >= body(style.light())), "{style:?}: past the island's round ends");
             // music starts: its island stands in the free room beside the widget, with all of its buttons, and nothing moves
             let quiet = spans(&l);
-            music::set_test(Some(("A track", "Somebody", null_mut())));
+            music::set_test(Some(("A track", "Somebody", null_mut(), 50)));
             let mut heard = spans(&l);
             assert_eq!(layout(w).start_x, l.start_x, "{style:?}");
             if squeezed || hugs {
@@ -91,6 +91,10 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
                 assert!((isle.0 + sc(20)..isle.1 - sc(20)).all(|x| alpha(x, sc(MARGIN) + 3) >= body(style.light())), "{style:?}: it is solid");
                 let ink = |k| { let m = music::middle(&l, k); (m - sc(8)..m + sc(8)).any(|x| px[(h / 2 * w + x) as usize] != px[((sc(MARGIN) + 4) * w + x) as usize]) };
                 assert_eq!(keys.map(ink), [true; 4], "{style:?}: and something is on every part of it");
+                let line: Vec<i32> = (0..w).filter(|x| px[((h - sc(MARGIN) - 2) * w + x) as usize] & 0xFF_FFFF == 0x22_B14C).collect();
+                let whole = (isle.0 + sc(16), isle.1 - sc(16));
+                assert_eq!((line[0], line.len() as i32), (whole.0, line[line.len() - 1] - whole.0 + 1), "{style:?}: one line from the left end");
+                assert!((2 * line.len() as i32 - (whole.1 - whole.0)).abs() <= 2, "{style:?}: half of the track, half of the way: {line:?} of {whole:?}");
             }
             music::set_test(None);
             DestroyWindow(hwnd);
