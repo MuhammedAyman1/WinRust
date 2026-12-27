@@ -5,7 +5,6 @@ use super::*;
 
 const POINTS: usize = 24; // seconds on the processor's line
 static HISTORY_LINE: Mutex<[u8; POINTS]> = Mutex::new([0; POINTS]);
-static USED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); // bytes of memory in use
 
 const LINE: i32 = 52; // logical px: the processor's line,
 const CHIP: i32 = 18; // its icon,
@@ -44,14 +43,6 @@ pub(super) fn record(pct: u8) -> bool {
     *line != before
 }
 
-pub(super) fn set_used(bytes: u64) {
-    USED.store(bytes, std::sync::atomic::Ordering::Relaxed);
-}
-
-fn gb(bytes: u64) -> String {
-    format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
-}
-
 /// The colour of a ring: the accent, amber when little is left and red when nothing is.
 fn ring_color(pct: u8) -> u32 {
     match pct {
@@ -68,7 +59,7 @@ impl Load {
         let (bold, small) = (|s: &str| text_size(dc, f_bold, s).0, |s: &str| text_size(dc, f_small, s).0);
         match self {
             Load::Cpu(_) => sc(CHIP + 8) + bold("100%") + sc(8 + LINE),
-            Load::Ram(_) => sc(RING - OUT + 8) + bold("100%") + sc(6) + small(&gb(USED.load(std::sync::atomic::Ordering::Relaxed).max(10 << 30))),
+            Load::Ram(_) => sc(RING - OUT + 8) + bold("100%"),
             Load::Gpu(_) => sc(RING - OUT + 8) + bold("100%") + sc(6) + small("GPU"),
             Load::Net(..) => 2 * (small("\u{2193}") + sc(3) + bold("999M")) + sc(8),
         }
@@ -98,8 +89,7 @@ impl Load {
             Load::Ram(pct) | Load::Gpu(pct) => {
                 let ram = matches!(self, Load::Ram(_));
                 let x = write(f_bold, &format!("{pct}%"), r.left + sc(RING - OUT + 8), p.text) + sc(6);
-                let more = if ram { gb(USED.load(std::sync::atomic::Ordering::Relaxed)) } else { "GPU".into() };
-                write(f_small, &more, x, quiet);
+                if !ram { write(f_small, "GPU", x, quiet); }
                 let Some(cv) = Canvas::on(dc) else { return };
                 let (cx, w) = ((r.left - sc(OUT)) as f32 + sc(RING) as f32 / 2.0, sc(28) as f32 / 10.0);
                 let d = sc(RING) as f32 - w;
@@ -174,6 +164,5 @@ mod tests {
     #[test]
     fn a_full_ring_warns() {
         assert_eq!((ring_color(41), ring_color(84), ring_color(99)), (pal().accent, crate::isles::AMBER, BAD));
-        assert_eq!(gb(27 << 30), "27.0 GB");
     }
 }

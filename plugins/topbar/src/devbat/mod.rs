@@ -65,6 +65,11 @@ fn now() -> u64 {
     unix.as_nanos() as u64 / 100 + 116_444_736_000_000_000 // 1601 to 1970
 }
 
+#[cfg(test)]
+pub(crate) fn set_test(devs: Vec<Dev>) {
+    *DEVS.lock().unwrap() = devs;
+}
+
 /// The devices last seen with a battery level, in a stable order.
 pub(crate) fn list() -> Vec<Dev> {
     DEVS.lock().map(|d| d.clone()).unwrap_or_default()

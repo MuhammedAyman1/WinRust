@@ -187,14 +187,29 @@ pub(super) fn vol_slot() -> i32 {
     if opt(Opt::NoSound) != 0 { 0 } else { SYS_VOL }
 }
 
+// The slots on an island, where the icons stand without their numbers and as far from one another as wifi and volume do.
+pub(super) const SYS_BAT_ICON: i32 = 32; // the battery alone,
+pub(super) const SYS_BAT_AIR: i32 = 7; // the air before it in there,
+pub(super) const SYS_DEV_ICON: i32 = 24; // and a connected device's glyph
+
+/// The battery's slot. On an island it is the icon alone: how full it is shows in it, and its tip says the number.
+pub(super) fn bat_slot() -> i32 {
+    if isles::on() { SYS_BAT_ICON } else { SYS_BAT }
+}
+
+/// The slot of one connected device: its glyph and percentage, on an island the glyph alone.
+pub(super) fn dev_slot() -> i32 {
+    if isles::on() { SYS_DEV_ICON } else { SYS_DEV }
+}
+
 /// The width of the right group: exactly what paint() draws at those offsets. A wider slot was a hole between the
 /// volume icon and the clock (and a click on empty space opened the battery panel).
 pub(super) fn sys_w() -> i32 {
     if mac_dock() {
         return unsafe { mac::status().0.w }; // the Oxid dock lays the group out by its symbols' ink
     }
-    let devs = if vert() { 0 } else { SYS_DEV * devbat::list().len() as i32 }; // the side bar is too narrow for them
-    let pill = net_slot() + vol_slot() + devs + if BAT.get().0 >= 0 { SYS_BAT } else { 0 };
+    let devs = if vert() { 0 } else { dev_slot() * devbat::list().len() as i32 }; // the side bar is too narrow for them
+    let pill = net_slot() + vol_slot() + devs + if BAT.get().0 >= 0 { bat_slot() } else { 0 };
     sc(lang_slot() + if pill > 0 { pill + SYS_END } else { 0 })
 }
 

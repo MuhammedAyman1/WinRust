@@ -27,6 +27,8 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
         BTNS.set((0..4).map(|_| button()).collect());
         opt_vals()[Opt::MemWidget as usize].store(1, Relaxed);
         widgets::poll();
+        BAT.set((80, false));
+        crate::devbat::set_test(vec![crate::devbat::Dev { name: "Mouse".into(), pct: 40, glyph: "\u{E962}" }]);
         // the third screen is too narrow for the bar, whatever the clock's digits take: its buttons are squeezed; the last
         // bar is only as long as what is on it
         for (style, scale, screen, hugs) in [(Style::Smooth, 1.0f32, 1920, false), (Style::SmoothLight, 1.5, 1920, false), (Style::SmoothLight, 1.5, 1024, false), (Style::Smooth, 1.0, 1920, true)] {
@@ -48,6 +50,9 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
             let at = |x| crate::buttons::hit(hwnd, x, h / 2);
             assert_eq!([at(island.0), at(island.1 - 1), at(island.1), at(island.0 - 1)], [RAM_METER, RAM_METER, NONE, NONE], "{style:?}");
             assert_eq!(tip_cx(&l, RAM_METER) - bar_x_w().0, (island.0 + island.1) / 2);
+            // the batteries are icons without their numbers, each a button in the middle of its slot
+            assert_eq!(l.sys.1 - l.sys.0, sc(lang_slot() + SYS_WIFI + SYS_VOL + SYS_BAT_ICON + SYS_DEV_ICON + SYS_END), "{style:?}");
+            assert_eq!([BAT_I, DEV_I].map(|k| at(tip_cx(&l, k) - bar_x_w().0)), [BAT_I, DEV_I], "{style:?}");
             // what stands right of the buttons answers where it is painted, and the gaps on both sides of them are no button
             assert_eq!([at(l.start_x), at(l.power.0), at(l.clock.0), at(l.clock.1 - 1)], [0, power_keys()[0], CLOCK, CLOCK], "{style:?}");
             assert_eq!([at(island.1 + sc(GAP) / 2), at(l.apps.0 - sc(PAD) - sc(GAP) / 2), at(l.sys.0 - sc(PAD) - sc(GAP) / 2), at(w - 1)], [NONE; 4], "{style:?}");

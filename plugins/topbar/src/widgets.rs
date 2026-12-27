@@ -191,7 +191,7 @@ fn mem_load() -> u32 {
     let mut m: MEMORYSTATUSEX = unsafe { zeroed() };
     m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
     unsafe { GlobalMemoryStatusEx(&mut m) };
-    loads::set_used(m.ullTotalPhys.saturating_sub(m.ullAvailPhys));
+    clean::set_used(m.ullTotalPhys.saturating_sub(m.ullAvailPhys));
     m.dwMemoryLoad
 }
 

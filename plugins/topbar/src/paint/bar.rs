@@ -218,7 +218,8 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
     }
     let (pct, ac) = BAT.get();
     if pct >= 0 {
-        let x = xv + sc(vol_slot());
+        let alone = bat_slot() == SYS_BAT_ICON;
+        let x = xv + sc(vol_slot() + if alone { SYS_BAT_AIR } else { 0 });
         let col = battery_color(pct, ac, SAVER.load(Relaxed), pal().text);
         let (bw, bh) = (icon_sc(SYS_BAT_W), icon_sc(11));
         let by = mid - bh / 2;
@@ -229,16 +230,17 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
             fill(dc, RECT { left: x + bw + sc(1), top: by + sc(3), right: x + bw + sc(3), bottom: by + bh - sc(3) }, col, sc(1)); // terminal nub
         }
         SelectObject(dc, f_txt);
-        text(dc, &format!("{pct}%"), cell(x + bw + sc(8), sc(SYS_BAT_PCT)), pal().text, DT_LEFT);
+        if !alone { text(dc, &format!("{pct}%"), cell(x + bw + sc(8), sc(SYS_BAT_PCT)), pal().text, DT_LEFT); }
     }
     // the connected devices' batteries (mouse, headset, controller) after the PC's own
-    let mut xd = xv + sc(vol_slot()) + if pct >= 0 { sc(SYS_BAT) } else { 0 };
+    let mut xd = xv + sc(vol_slot()) + if pct >= 0 { sc(bat_slot()) } else { 0 };
     for d in devs {
         SelectObject(dc, f_glyph);
-        text(dc, d.glyph, cell(xd, sc(22)), pal().text, DT_CENTER);
+        let (alone, ink) = (dev_slot() == SYS_DEV_ICON, if d.pct <= 15 { BAD } else { pal().text });
+        text(dc, d.glyph, cell(xd, sc(if alone { SYS_DEV_ICON } else { 22 })), if alone { ink } else { pal().text }, DT_CENTER); // alone, it is what warns
         SelectObject(dc, f_txt);
-        text(dc, &format!("{}%", d.pct), cell(xd + sc(24), sc(SYS_DEV - 24)), if d.pct <= 15 { BAD } else { pal().text }, DT_LEFT);
-        xd += sc(SYS_DEV);
+        if !alone { text(dc, &format!("{}%", d.pct), cell(xd + sc(24), sc(SYS_DEV - 24)), ink, DT_LEFT); }
+        xd += sc(dev_slot());
     }
 
     // time (semibold) over the date (dimmed); the cell is as wide as the wider line, so both get the same air

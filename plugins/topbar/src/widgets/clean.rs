@@ -7,6 +7,11 @@ use winrust_common::mem;
 static CLEANING: AtomicBool = AtomicBool::new(false);
 static FREED: Mutex<Option<u64>> = Mutex::new(None); // bytes, from the worker to `done`
 const WATCH: usize = 0x5241; // on the bar, with a procedure of its own
+static USED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0); // bytes of memory in use, for the tip
+
+pub(super) fn set_used(bytes: u64) {
+    USED.store(bytes, Relaxed);
+}
 
 /// Which of the texts is the built-in memory reading (alone, or under the processor's in the compact pill): the first that
 /// looks like it, the mods' come after the built-in ones.
@@ -59,8 +64,13 @@ pub(super) fn tip() -> String {
     if CLEANING.load(Relaxed) {
         t!("Память очищается…", "Cleaning the memory…", ar: "جارٍ تنظيف الذاكرة…", ja: "メモリを解放しています…", pt: "Limpando a memória…", zh: "正在清理内存…", es: "Limpiando la memoria…", de: "Arbeitsspeicher wird bereinigt…", fr: "Nettoyage de la mémoire…", tr: "Bellek temizleniyor…", tw: "正在清理記憶體…", ko: "메모리를 정리하는 중…", uk: "Пам’ять очищується…").into()
     } else {
-        t!("Занятая память. Щёлкните, чтобы очистить", "Memory in use. Click to clean it", ar: "الذاكرة المستخدمة. اضغط لتنظيفها", ja: "使用中のメモリ。クリックで解放します", pt: "Memória em uso. Clique para limpar", zh: "内存占用。单击即可清理", es: "Memoria en uso. Haz clic para limpiarla", de: "Belegter Arbeitsspeicher. Klicken zum Bereinigen", fr: "Mémoire utilisée. Cliquez pour la nettoyer", tr: "Kullanılan bellek. Temizlemek için tıklayın", tw: "記憶體使用率。按一下即可清理", ko: "사용 중인 메모리. 클릭하면 정리합니다", uk: "Зайнята пам’ять. Клацніть, щоб очистити").into()
+        in_use(USED.load(Relaxed))
     }
+}
+
+/// The widget itself says only how many percent this is.
+fn in_use(bytes: u64) -> String {
+    size(bytes) + " · " + t!("Занятая память. Щёлкните, чтобы очистить", "Memory in use. Click to clean it", ar: "الذاكرة المستخدمة. اضغط لتنظيفها", ja: "使用中のメモリ。クリックで解放します", pt: "Memória em uso. Clique para limpar", zh: "内存占用。单击即可清理", es: "Memoria en uso. Haz clic para limpiarla", de: "Belegter Arbeitsspeicher. Klicken zum Bereinigen", fr: "Mémoire utilisée. Cliquez pour la nettoyer", tr: "Kullanılan bellek. Temizlemek için tıklayın", tw: "記憶體使用率。按一下即可清理", ko: "사용 중인 메모리. 클릭하면 정리합니다", uk: "Зайнята пам’ять. Клацніть, щоб очистити")
 }
 
 fn size(bytes: u64) -> String {
@@ -121,4 +131,5 @@ fn the_built_in_reading_is_the_one_to_click() {
     assert_eq!(find(&["CPU 4%", "PROGRAM 1"], true), None);
     assert_eq!(find(&["RAM of a mod"], false), None, "a mod's own text is no button");
     assert_eq!([size(0), size(430 << 20), size(1288490189)], ["0 MB", "430 MB", "1.2 GB"]);
+    assert!(in_use(13 << 30).starts_with("13.0 GB · "));
 }
