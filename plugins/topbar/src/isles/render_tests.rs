@@ -28,18 +28,23 @@ fn the_bar_is_painted_as_islands_with_clear_gaps() {
         opt_vals()[Opt::MemWidget as usize].store(1, Relaxed);
         widgets::poll();
         BAT.set((80, false));
+        // the clock's digits are not all as wide as each other: a minute that ends meanwhile would move what is beside it
+        let mut now: SYSTEMTIME = zeroed();
+        GetLocalTime(&mut now);
+        if now.wSecond >= 50 { std::thread::sleep(std::time::Duration::from_secs(61 - now.wSecond as u64)); }
         crate::devbat::set_test(vec![crate::devbat::Dev { name: "Mouse".into(), pct: 40, glyph: "\u{E962}" }]);
-        // the third screen is too narrow for the bar, whatever the clock's digits take: its buttons are squeezed; the last
-        // bar is only as long as what is on it
-        for (style, scale, screen, hugs) in [(Style::Smooth, 1.0f32, 1920, false), (Style::SmoothLight, 1.5, 1920, false), (Style::SmoothLight, 1.5, 1024, false), (Style::Smooth, 1.0, 1920, true)] {
+        // the third screen is a little too narrow for the bar, however long this PC's clock is: its buttons are squeezed; the
+        // last bar is only as long as what is on it
+        for (style, scale, narrow, hugs) in [(Style::Smooth, 1.0f32, false, false), (Style::SmoothLight, 1.5, false, false), (Style::SmoothLight, 1.5, true, false), (Style::Smooth, 1.0, false, true)] {
             opt_vals()[Opt::FitContent as usize].store(u32::from(hugs), Relaxed);
-            crate::barmon::set_test_screen(screen, 1080);
             set_own_style(OwnStyle::Fixed(style));
             SCALE.set(scale);
             SCALE_BITS.store(scale.to_bits(), Relaxed);
+            let screen = if narrow { fit_content_w().unwrap() + 2 * dock_gap() - sc(40) } else { 1920 };
+            crate::barmon::set_test_screen(screen, 1080);
             let (w, h) = (bar_x_w().1, bar_h());
             let squeezed = fit_content_w().unwrap() > w;
-            assert_eq!((squeezed, w == screen - 2 * dock_gap()), (screen == 1024, !hugs), "{style:?}: {w} px on a screen of {screen}");
+            assert_eq!((squeezed, w == screen - 2 * dock_gap()), (narrow, !hugs), "{style:?}: {w} px on a screen of {screen}");
             let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED, class.as_ptr(), null(), WS_POPUP, 0, 0, w, h, null_mut(), null_mut(), hi, null());
             assert!(!hwnd.is_null());
             crate::paint::paint(hwnd);
