@@ -35,6 +35,7 @@ mod radios;
 mod system;
 mod night_light;
 mod media;
+pub(crate) mod by_buttons;
 mod vpn;
 
 pub use radios::{refresh, take_radio_denied, wifi_radio, bluetooth, airplane, has_wifi, has_bluetooth, has_airplane, has_hotspot, set, set_wifi};

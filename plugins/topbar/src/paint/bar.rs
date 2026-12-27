@@ -194,6 +194,7 @@ pub(crate) unsafe fn paint(hwnd: HWND) {
     });
 
     draw_widgets(dc, &l, top, bot);
+    if crate::isles::on() { crate::isles::music::paint(dc, &l); }
     argus::place_tray(l.wid.1, l.sys.1, top, bot); // the tray stand-in Argus measures its strip's place from
     // system group: language on its own, then one pill for wifi + volume + battery (like Windows 11: they open one panel)
     paint_power(dc, &l, hot, f_glyph, |s, len| RECT { left: s, top, right: s + len, bottom: bot });

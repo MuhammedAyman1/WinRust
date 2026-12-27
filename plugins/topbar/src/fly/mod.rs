@@ -17,7 +17,7 @@ mod uninstall;
 pub(super) use admin::{Launcher, start_admin_key};
 pub(crate) use admin::diff_user_label;
 mod draw;
-pub(crate) use draw::win7;
+pub(crate) use draw::{cover_art, win7};
 mod hover;
 mod ime;
 mod reads;

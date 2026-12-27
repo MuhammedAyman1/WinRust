@@ -6,6 +6,7 @@ use crate::mac::{fill_round, wash};
 use crate::status::themes::control;
 
 mod cover;
+pub(crate) use cover::cover_art;
 mod day;
 mod lists;
 mod quick;

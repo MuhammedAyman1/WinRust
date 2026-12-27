@@ -4,13 +4,14 @@
 //! The look follows the bar of github.com/fursonek/smooth. That program is GPL and WinRust is not, so it was made from
 //! its pictures and description alone: no line of its code is here.
 //!
-//! The widgets stand at the left end of the screen, one island each. Start and the app buttons are in its middle. At the
-//! right end is the island of the system icons and the clock, and before it the one of the tray icons and the tools
-//! (search, Task View, the gear, the power buttons). The gaps between them are clear pixels, so a click there reaches the
-//! window behind the bar.
+//! The widgets stand at the left end of the screen, one island each, and after them what plays (`music.rs`). Start and the
+//! app buttons are in its middle. At the right end is the island of the system icons and the clock, and before it the one
+//! of the tray icons and the tools (search, Task View, the gear, the power buttons). The gaps between them are clear
+//! pixels, so a click there reaches the window behind the bar.
 use super::*;
 
 mod glass;
+pub(crate) mod music;
 #[cfg(test)]
 mod render_tests;
 pub(crate) use glass::{base, body, composite, distance};
@@ -101,10 +102,9 @@ pub(crate) fn spans(l: &Layout) -> Vec<(i32, i32)> {
     if argus::width() > 0 {
         v.push((l.wid.1 - argus::width(), l.wid.1 - sc(6)));
     }
-    let n = primary_n() as i32;
-    let start = (l.start_x, l.start_x + l.bw);
-    let apps = (n > 1).then(|| (l.btn_pos(1), l.btn_pos(n - 1) + l.btn_width(n - 1)));
-    v.extend(row_islands(start, apps, pad, sc(GAP)));
+    v.extend(row(l));
+    v.extend(music::span(l));
+    v.sort_unstable(); // the player stands before the apps, on either side of Start
     if l.power.1 > l.apps.0 {
         v.push((l.apps.0 - pad, l.power.1 + pad));
     }
@@ -112,6 +112,14 @@ pub(crate) fn spans(l: &Layout) -> Vec<(i32, i32)> {
         v.push((l.sys.0 - pad, l.clock.1 + pad));
     }
     v
+}
+
+/// The island of Start and the app buttons, or the two of them.
+fn row(l: &Layout) -> Vec<(i32, i32)> {
+    let n = primary_n() as i32;
+    let start = (l.start_x, l.start_x + l.bw);
+    let apps = (n > 1).then(|| (l.btn_pos(1), l.btn_pos(n - 1) + l.btn_width(n - 1)));
+    row_islands(start, apps, sc(PAD), sc(GAP))
 }
 
 /// The island of Start and the app buttons (each as left and right end); two of them where Start stays at the left and
@@ -126,6 +134,9 @@ fn row_islands(start: (i32, i32), apps: Option<(i32, i32)>, pad: i32, gap: i32) 
 
 /// What stands at `x` outside the row of buttons, None inside it. The gaps between the islands belong to nothing.
 pub(crate) fn group_at(l: &Layout, x: i32) -> Option<i32> {
+    if let Some(k) = music::hit(l, x) {
+        return Some(k);
+    }
     let at = |r: (i32, i32)| x >= r.0 && x < r.1;
     Some(if at(l.clock) {
         CLOCK

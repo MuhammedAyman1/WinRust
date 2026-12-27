@@ -150,6 +150,7 @@ pub(super) unsafe fn on_timer(hwnd: HWND, wp: WPARAM) {
             if wp == 1 { keep_maximized_clear_of_bar(GetForegroundWindow()); }
             refresh_status();
             note_front();
+            isles::music::tick();
             argus::poll(hwnd); // an Argus readings strip is taken over, followed, or given back here
             if widgets::poll() {
                 if HOT.get() == CPU_METER && IsWindowVisible(TIPWND.get()) != 0 {

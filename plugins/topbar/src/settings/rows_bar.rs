@@ -295,5 +295,6 @@ pub(super) unsafe fn buttons_rows() -> Vec<Row> {
             relook(true);
         })).hint(t!("одна кнопка: процессор над памятью", "one pill: the processor over the memory", ar: "كبسولة واحدة: المعالج فوق الذاكرة", ja: "1 枚に: CPU の上にメモリ", pt: "um cartão: CPU sobre a memória", zh: "一张卡片：处理器在上，内存在下", es: "una tarjeta: CPU sobre la memoria", de: "eine Karte: Prozessor über dem Speicher", fr: "une carte : CPU au-dessus de la mémoire", tr: "tek kart: işlemci belleğin üstünde", tw: "一張卡片：處理器在上，記憶體在下", ko: "한 장: CPU 위, 메모리 아래", uk: "одна кнопка: процесор над пам'яттю")),
     ]);
+    if crate::isles::on() { rows.push(toggle(t!("Проигрыватель", "Music player", ar: "مشغّل الموسيقى", ja: "音楽プレーヤー", pt: "Player de música", zh: "音乐播放器", es: "Reproductor de música", de: "Musikplayer", fr: "Lecteur de musique", tr: "Müzik çalar", tw: "音樂播放器", ko: "음악 플레이어", uk: "Музичний програвач"), crate::opt(Opt::NoMusic) == 0, tb(|| { flip(Opt::NoMusic); crate::isles::music::tick(); }))); }
     rows
 }

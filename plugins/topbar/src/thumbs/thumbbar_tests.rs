@@ -58,6 +58,39 @@ fn an_update_with_flags_alone_hides_and_brings_back_a_button() {
 }
 
 #[test]
+fn an_update_changes_what_a_button_says_only_when_it_brings_a_text() {
+    let mut have = parse_buttons(&marshaled(&[(0xE, 1, 0x11, "Play")]));
+    merge(&mut have, parse_buttons(&marshaled(&[(0xA, 1, 0x12, "not said")])));
+    assert_eq!((have[0].icon, have[0].tip.as_deref()), (0x12, Some("Play")));
+    merge(&mut have, parse_buttons(&marshaled(&[(0xE, 1, 0x13, "Pause")])));
+    assert_eq!((have[0].icon, have[0].tip.as_deref()), (0x13, Some("Pause")));
+}
+
+#[test]
+fn an_icon_outlives_the_apps_own() {
+    unsafe {
+        let (and, xor) = ([0u8; 32], [0xFFu8; 32]);
+        let icon = CreateIcon(null_mut(), 16, 16, 1, 1, and.as_ptr(), xor.as_ptr());
+        let mut b = TbButton { id: 1, icon: icon as isize, ..Default::default() };
+        b.keep_icon();
+        assert_ne!(DestroyIcon(icon), 0, "what Electron does once its buttons are set");
+        let there = |icon: isize| {
+            let mut i: ICONINFO = zeroed();
+            let ok = GetIconInfo(icon as HICON, &mut i) != 0;
+            if ok { DeleteObject(i.hbmMask); DeleteObject(i.hbmColor); }
+            ok
+        };
+        let shown = b.clone(); // the preview's
+        let copy = b.icon;
+        assert!(there(copy));
+        drop(b);
+        assert!(there(copy), "the preview still draws it");
+        drop(shown);
+        assert!(!there(copy), "and the last one gives it back");
+    }
+}
+
+#[test]
 fn a_block_claiming_more_buttons_than_it_holds_reads_only_what_is_there() {
     let mut b = marshaled(&[(0xA, 1, 0x168069F, "one")]);
     b[0..4].copy_from_slice(&40u32.to_le_bytes());
@@ -91,7 +124,7 @@ fn a_card_with_buttons_gets_the_bottom_strip_and_a_group_never_does() {
         PreviewCard::Window(1usize as HWND),
         PreviewCard::Group { members: Vec::new(), work: RECT::default(), focus: null_mut() },
     ];
-    let tb = vec![vec![TbButton { id: 1, icon: 0x1234, flags: None }], vec![]];
+    let tb = vec![vec![TbButton { id: 1, icon: 0x1234, ..Default::default() }], vec![]];
     assert_eq!(strip_flags(&cards, &tb), vec![true, false]);
     let plain = vec![vec![], vec![]];
     assert_eq!(strip_flags(&cards, &plain), vec![false, false]);

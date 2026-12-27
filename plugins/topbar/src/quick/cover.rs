@@ -16,6 +16,12 @@ pub(super) fn read(of: &Properties, track: String) {
     *COVER.lock().unwrap() = (name, bytes);
 }
 
+/// `track` has no cover to ask for.
+pub(super) fn none(track: String) {
+    let mut c = COVER.lock().unwrap();
+    if c.0 != track { *c = (track, Vec::new()); }
+}
+
 fn bytes(of: &Properties) -> windows::core::Result<Vec<u8>> {
     let stream = of.Thumbnail()?.OpenReadAsync()?.join()?;
     let size = stream.Size()?.min(MAX) as u32;

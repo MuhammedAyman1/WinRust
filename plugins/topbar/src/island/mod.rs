@@ -26,7 +26,7 @@ mod tick;
 mod wnd;
 
 use draw::*;
-pub(crate) use feed::{keys, note, remind, ring, set_timer, timer, update};
+pub(crate) use feed::{keys, note, remind, ring, set_timer, timer, update, watch_media};
 use feed::{covered, poll_media, timer_over, vol_glyph};
 use gfx::*;
 use layout::*;

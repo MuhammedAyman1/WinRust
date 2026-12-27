@@ -2,7 +2,9 @@
 
 #[derive(Clone, Default)]
 pub struct Media {
-    session: Option<Session>,
+    pub(super) session: Option<Session>,
+    /// The player's window when Windows knows nothing of it (by_buttons.rs), else 0.
+    pub window: isize,
     pub title: String,
     pub artist: String,
     pub playing: bool,
@@ -102,9 +104,24 @@ pub(crate) fn read_media() {
             .unwrap_or((0, 0));
         let app_id = s.SourceAppUserModelId().map(|a| a.to_string()).unwrap_or_default();
         super::cover::read(&p, format!("{app_id}|{}|{}", p.Title().unwrap_or_default(), p.AlbumTitle().unwrap_or_default()));
-        Some(Media { session: Some(s), title: p.Title().map(|t| t.to_string()).unwrap_or_default(), artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(), playing, app_id, pos, len, at })
+        Some(Media { session: Some(s), window: 0, title: p.Title().map(|t| t.to_string()).unwrap_or_default(), artist: p.Artist().map(|t| t.to_string()).unwrap_or_default(), playing, app_id, pos, len, at })
     });
+    let shown = MEDIA.lock().unwrap().as_ref().is_some_and(|m| m.window != 0);
+    let m = prefer(m, super::by_buttons::now(), shown);
+    if let Some(m) = m.as_ref().filter(|m| m.window != 0) {
+        super::cover::none(format!("{}|{}", m.app_id, m.title));
+    }
     *MEDIA.lock().unwrap() = m;
+    crate::isles::music::note();
+}
+
+/// Between a player Windows knows and one known by its buttons: the one that plays, and when neither does the one that is
+/// `shown` already. A player that is both is Windows' own: it says more.
+fn prefer(known: Option<Media>, buttons: Option<Media>, shown: bool) -> Option<Media> {
+    match (known, buttons) {
+        (Some(k), Some(b)) if !k.playing && (b.playing || shown) && !media_matches_app(&k.app_id, &b.app_id, "") => Some(b),
+        (k, b) => k.or(b),
+    }
 }
 
 /// True when an SMTC `SourceAppUserModelId` belongs to the window's executable or AppUserModelID.
@@ -136,6 +153,11 @@ pub fn media(cmd: u8) {
             4 => m.playing = true,
             _ => {}
         }
+    }
+    let window = MEDIA.lock().unwrap().as_ref().map_or(0, |m| m.window);
+    crate::isles::music::note();
+    if window != 0 {
+        return super::by_buttons::press(window, cmd);
     }
     let selected = displayed_session();
     crate::shared::spawn(move || {
@@ -177,3 +199,15 @@ pub fn seek(part: f32) {
 // The tile is shown only where there is a VPN to switch: Mullvad installed, or a VPN connection set up in Windows.
 // Mullvad when it is installed (its own command line client), else the VPN connections set up in Windows (rasdial).
 // -1: no VPN to switch, 0 off, 1 on, 2 connecting, -2 not read yet
+
+#[test]
+fn the_player_that_plays_is_shown_whichever_way_it_is_known() {
+    let m = |app: &str, playing, window| Some(Media { app_id: app.into(), playing, window, ..Default::default() });
+    let of = |k, b, shown| prefer(k, b, shown).map(|m| m.window);
+    assert_eq!(of(m("Edge", false, 0), m("anghami.exe", true, 7), false), Some(7));
+    assert_eq!(of(m("Edge", true, 0), m("anghami.exe", true, 7), true), Some(0));
+    assert_eq!(of(m("Edge", false, 0), m("anghami.exe", false, 7), true), Some(7), "paused a moment ago");
+    assert_eq!(of(m("Edge", false, 0), m("anghami.exe", false, 7), false), Some(0));
+    assert_eq!(of(m("Spotify.exe", false, 0), m("spotify.exe", true, 7), true), Some(0), "the same player twice");
+    assert_eq!((of(None, m("anghami.exe", false, 7), false), of(m("Edge", false, 0), None, true), of(None, None, true)), (Some(7), Some(0), None));
+}

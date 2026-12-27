@@ -93,7 +93,7 @@ pub(super) unsafe fn tip_text(h: i32) -> String {
                 }).unwrap_or_default()),
             }
         }
-        _ => String::new(),
+        _ => isles::music::tip(h),
     }
 }
 

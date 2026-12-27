@@ -8,6 +8,7 @@ use mac::*;
 mod overlay;
 pub(super) use overlay::{cover, fill_alpha, fill_outline_alpha};
 mod soft;
+pub(crate) use soft::cover_art;
 pub(crate) mod win7;
 pub(crate) use win7::*;
 use super::*;

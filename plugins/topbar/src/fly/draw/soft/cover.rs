@@ -73,6 +73,12 @@ pub(super) unsafe fn paint(dc: HDC, rc: RECT, glyph: HFONT) {
     }
 }
 
+/// The cover (or a note in its place) for the bar.
+pub(crate) unsafe fn cover_art(dc: HDC, rc: RECT, glyph: HFONT) {
+    card_colour(); // reads the cover of a new track
+    paint(dc, rc, glyph);
+}
+
 pub(super) unsafe fn card_colour() -> u32 {
     ART.with_borrow_mut(|a| {
         let mut new = None;

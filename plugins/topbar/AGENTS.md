@@ -53,7 +53,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `hist/` | Win+V without Explorer (#171): the bar listens to the clipboard and keeps the last texts and images copied (`mod.rs`, `clipboard.rs`, `draw.rs`, `layout.rs`, `pack.rs` (images packed without loss, their previews), `panel.rs`, `rows.rs` (the list in the day panel), `store.rs`, `wnd.rs`, `hist_tests.rs`). |
 | `icon_contrast.rs` | readable variants of tray and app icons |
 | `island/` | the Dynamic Island (`mod.rs`, `draw.rs`, `feed.rs`, `gfx.rs`, `layout.rs`, `tick.rs`, `wnd.rs`): a pill (or a notch hanging from the top edge) in the middle of the top of the primary screen |
-| `isles/` | the Smooth styles' bar: a row of separate rounded islands: the widgets at the left end of the screen, Start and the apps in its middle, the tray and the tools and then the status and the clock at the right end. Where they are (`mod.rs`, pure sums) and their pixels with an alpha of their own (`glass.rs`). The widgets' part is `widgets/isle.rs`. |
+| `isles/` | the Smooth styles' bar: a row of separate rounded islands: the widgets at the left end of the screen, Start and the apps in its middle, the tray and the tools and then the status and the clock at the right end. Where they are (`mod.rs`, pure sums) and their pixels with an alpha of their own (`glass.rs`). What plays has an island in the free room after the widgets (`music.rs`). The widgets' part is `widgets/isle.rs`. |
 | `lang.rs` | the keyboard layout button |
 | `launch.rs` | starting our other programs and media keys. |
 | `layout_state.rs` | layout structs, drag/slide state, shell hook helpers, and attention blink state. |
@@ -79,7 +79,7 @@ The taskbar replacement. `main.rs` declares modules, Win+X tables, and `main`, w
 | `preview_material.rs` | Per-pixel background for the two window preview popups. A normal DWM window, rather than a layered window, kee |
 | `progress.rs` | an app's progress on its button (ITaskbarList3), drawn over the icon's lower edge. |
 | `ptp.rs` | a precision touchpad's HID reports put together into frames of contacts in mm (pure, tested). |
-| `quick/` | the quick settings states and switches, what plays (`media.rs`) and its cover (`cover.rs`) |
+| `quick/` | the quick settings states and switches, what plays (`media.rs`), its cover (`cover.rs`) and the players Windows knows nothing of (`by_buttons.rs`: from their thumbnail-toolbar buttons and window title) |
 | `quiet.rs` | "Do not disturb": the switch `common::quiet` as the bar sees it. Ask `quiet::on()` before showing anything the user did not ask for. |
 | `rec.rs` | screen recording: the session, its frame and the small window with the time, Pause and Stop. Recording tests need an unlocked desktop: `cargo test -p topbar --bin topbar recording_ -- --ignored --test-threads 1` |
 | `rec/gpu.rs` | the pictures through Desktop Duplication, all on the graphics card (a 4K screen is too slow through GDI, the fallback in `rec.rs`) |
